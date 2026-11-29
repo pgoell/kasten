@@ -34,6 +34,8 @@ async function record(page: Page) {
   return seen;
 }
 
+type Seen = Awaited<ReturnType<typeof record>>;
+
 /** Writes Welcome as an editor or sync tool does it in place: truncated first, the text later (#2353). */
 const truncate = (vault: string) => writeFile(join(vault, "Welcome.md"), "");
 const writeOutside = (vault: string) => writeFile(join(vault, "Welcome.md"), OUTSIDE);
@@ -41,27 +43,30 @@ const writeOutside = (vault: string) => writeFile(join(vault, "Welcome.md"), OUT
 /** CodeMirror's own handle on the view, the one `EditorView.findFromDOM` reads. */
 type Tiled = { cmTile?: { root: { view: { state: { doc: { toString(): string } } } } } };
 
-/** The open note's text as the editor holds it, or null before it draws. */
+/** The text of the editor on screen, or null before it draws: a hidden or leaving one is skipped. */
 const shown = (page: Page) =>
-  page.evaluate(
-    () =>
-      (
-        document.querySelector(".cm-content") as Tiled | null
-      )?.cmTile?.root.view.state.doc.toString() ?? null,
-  );
+  page.evaluate(() => {
+    const drawn = [...document.querySelectorAll<HTMLElement>(".cm-content")].find(
+      (content) => content.offsetParent !== null,
+    );
+    return (drawn as Tiled | undefined)?.cmTile?.root.view.state.doc.toString() ?? null;
+  });
 
-async function emptiedThenWritten(page: Page, vault: string) {
-  const seen = await record(page);
+async function emptiedThenWritten(page: Page, vault: string, seen: Seen) {
   await expect.poll(() => shown(page), { timeout: 15_000 }).toContain(FRONT);
   const opened = seen.answers.length;
   await truncate(vault);
+  const truncated = Date.now();
   // The outside writer's own pause between its truncate and its write: the race itself, not a wait for the app.
   await page.waitForTimeout(500);
   await writeOutside(vault);
+  const pause = Date.now() - truncated;
   await expect.poll(() => shown(page), { timeout: 15_000 }).toBe(OUTSIDE);
   // Settled: no read is out, so every answer the editor could take is in the list.
   await expect.poll(() => seen.sent).toBe(seen.answers.length);
-  expect(seen.answers.slice(opened)).not.toContain("");
+  expect(seen.answers.slice(opened), `empty answers, the writer paused ${pause} ms`).not.toContain(
+    "",
+  );
   expect(seen.puts).toEqual([]);
   expect(unstamped(await welcome(vault))).toBe(OUTSIDE);
 }
@@ -73,9 +78,10 @@ test.describe("a note an outside writer truncates, then writes (#2353)", () => {
       stack,
     }) => {
       await page.addInitScript((mode) => localStorage.setItem("kasten.vim", mode), vim);
+      const seen = await record(page);
       await openApp(page);
       await openNote(page, "Welcome");
-      await emptiedThenWritten(page, stack.vault);
+      await emptiedThenWritten(page, stack.vault, seen);
     });
 
     test(`text typed while the note sits empty on disk is refused and keeps the note it was typed on, vim ${vim}`, async ({
@@ -125,8 +131,9 @@ test.describe("a note an outside writer truncates, then writes (#2353)", () => {
       page,
       stack,
     }) => {
+      const seen = await record(page);
       await page.goto(`/?note=${encodeURIComponent("Welcome.md")}`);
-      await emptiedThenWritten(page, stack.vault);
+      await emptiedThenWritten(page, stack.vault, seen);
     });
   });
 });
