@@ -53,6 +53,12 @@ the list above. A slash inside it may be sent raw or percent-encoded.
 [frontmatter block](/reference/note-frontmatter.md) included, with every CRLF
 read as an LF.
 
+A note found empty and written less than a second ago is read again every
+50 ms until it holds text or that second has passed. Editors, sync tools and
+`git checkout` truncate a file before they write it, and a read between the two
+would hand an open editor an empty note (#2353). An empty note older than that
+answers at once.
+
 Anything that is not a readable markdown file inside the vault is a `404`:
 
 * a note that is not there

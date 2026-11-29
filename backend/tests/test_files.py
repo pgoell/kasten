@@ -213,7 +213,7 @@ async def test_reading_a_note_or_a_page_runs_off_the_event_loop(
 
         return recorded
 
-    monkeypatch.setattr(notes, "read_note", on_thread(notes.read_note))
+    monkeypatch.setattr(notes, "_read_aged", on_thread(notes._read_aged))
     monkeypatch.setattr(listing, "resolve_html", on_thread(listing.resolve_html))
     monkeypatch.setattr(listing, "serve_page", on_thread(listing.serve_page))
 
