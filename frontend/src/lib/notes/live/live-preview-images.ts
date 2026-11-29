@@ -261,7 +261,7 @@ export const soundShelf = ViewPlugin.fromClass(Shelf);
 /**
  * The player an `![](word.mp3)` is drawn as, which an Anki import writes.
  * No preload: a deck note has a thousand of these, and loading each on open is a thousand requests.
- * Two players of one file each take back their own kept sound, by widget, when the note was not redrawn whole.
+ * A kept sound goes back to its own widget first, else to a drawn, never played player of its file.
  */
 class Sound extends WidgetType {
   private readonly source: string;
