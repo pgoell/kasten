@@ -1,5 +1,3 @@
-import { writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import type { Locator, Page } from "@playwright/test";
 import { leader, openApp, openFromTree, openNote, panes, unstamped } from "../../../harness/app.ts";
 import { expect, test } from "../../../harness/stack.ts";
@@ -9,6 +7,7 @@ import {
   conflictBar,
   conflicted,
   OUTSIDE,
+  outside,
   settled,
   sign,
   stillHeld,
@@ -171,7 +170,7 @@ test.describe("a note changed on disk under text nobody saved", () => {
         1,
         true,
       ]);
-    await writeFile(join(stack.vault, "Welcome.md"), THIRD);
+    await outside(stack.vault, THIRD);
     await expect
       .poll(() => after(page, stack.vault, puts), { timeout: 15_000 })
       .toEqual([
@@ -188,7 +187,7 @@ test.describe("a note changed on disk under text nobody saved", () => {
     stack,
   }) => {
     const { mine, puts } = await conflicted(page, stack.vault);
-    await writeFile(join(stack.vault, "Welcome.md"), mine);
+    await outside(stack.vault, mine);
     await expect
       .poll(() => after(page, stack.vault, puts), { timeout: 15_000 })
       .toEqual([settled, mine, 1, 1, false]);
@@ -225,7 +224,7 @@ test.describe("a note changed on disk under text nobody saved", () => {
       ])
       .toEqual([...left("Saved"), 0]);
 
-    await writeFile(join(stack.vault, "Welcome.md"), THIRD);
+    await outside(stack.vault, THIRD);
     await page.locator(".cm-content", { hasText: "typed here" }).click();
     await expect
       .poll(() => after(page, stack.vault, puts), { timeout: 15_000 })
@@ -290,7 +289,7 @@ test.describe("a note changed on disk under text nobody saved", () => {
       .poll(async () => (await conflictBar(page)).listed)
       .toBe("Changed on disk: Welcome");
 
-    await writeFile(join(stack.vault, "Welcome.md"), THIRD);
+    await outside(stack.vault, THIRD);
     await expect
       .poll(() => paneTexts(page), { timeout: 15_000 })
       .toEqual([expect.stringContaining("typed here"), THIRD.trim(), expect.any(String)]);
@@ -314,7 +313,7 @@ test.describe("a note changed on disk under text nobody saved", () => {
       await page.keyboard.press("Escape");
     });
     await into(page, panes(page).filter({ has: today }).locator(".cm-content"));
-    await writeFile(join(stack.vault, "Welcome.md"), THIRD);
+    await outside(stack.vault, THIRD);
     await openFromTree(page, "Welcome");
     await expect
       .poll(async () => [await paneTexts(page), (await conflictBar(page)).status], {

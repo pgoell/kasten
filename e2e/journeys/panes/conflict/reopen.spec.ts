@@ -1,4 +1,4 @@
-import { rename, writeFile } from "node:fs/promises";
+import { rename } from "node:fs/promises";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { leader, noteText, openApp, openFromTree, openNote } from "../../../harness/app.ts";
@@ -11,6 +11,7 @@ import {
   ex,
   focused,
   OUTSIDE,
+  outside,
   settled,
   stillHeld,
   typed,
@@ -40,7 +41,7 @@ async function reopened(page: Page, vault: string, vim = true) {
 /** Leaves the app for a blank page, has `text` written to Welcome meanwhile, and comes back. */
 async function awayWhile(page: Page, vault: string, text: string) {
   await page.goto("about:blank");
-  await writeFile(join(vault, "Welcome.md"), text);
+  await outside(vault, text);
   await openApp(page);
 }
 
@@ -208,7 +209,7 @@ test.describe("held text of Welcome when the file moves", () => {
       timeout: 15_000,
     });
     await expect.poll(() => held.textContent()).toBe("Not saved: Welcome");
-    await writeFile(join(stack.vault, "Welcome.md"), NEWEST);
+    await outside(stack.vault, NEWEST);
     await expect(page.getByRole("button", { name: "Welcome", exact: true })).toBeVisible({
       timeout: 15_000,
     });

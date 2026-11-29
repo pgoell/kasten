@@ -64,6 +64,16 @@ export function stalled<T>(step: () => T): T {
   }
 }
 
+/** Runs `step` on a clock that stands still, so a parse inside it ends however loaded the machine (#2344). */
+export function steady<T>(step: () => T): T {
+  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
+  try {
+    return step();
+  } finally {
+    clock.mockRestore();
+  }
+}
+
 /** `render` for an `Editor`, its note parsed to the end. */
 export function renderEditor(ui: ReactElement): RenderResult {
   const result = render(ui);

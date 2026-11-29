@@ -100,7 +100,8 @@ it("A9 in a narrow pane Space g l opens the 540 px side sheet over the note, wit
     expect(panel.textContent).toContain("Links");
     expect(panel.textContent).toContain("Backlinks");
     expect(panel.textContent).toContain("Unlinked mentions");
-    expect(panel.querySelector("canvas")).not.toBeNull();
+    // The canvas comes in its own chunk, which a loaded box can land after the lists (#2349).
+    await waitFor(() => expect(panel.querySelector("canvas")).not.toBeNull(), PATIENCE);
     expect(host.querySelectorAll("[data-pane]").length).toBe(1);
   } finally {
     await act(async () => root.unmount());

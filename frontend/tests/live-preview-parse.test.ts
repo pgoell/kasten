@@ -13,7 +13,7 @@ import { setVimMode, vimKeys } from "@/lib/notes/editor/vim-mode";
 import { vaultPaths, wikiLinkAt } from "@/lib/notes/links/wikilink";
 import { livePreview, renderedMarkdown } from "@/lib/notes/live/live-preview";
 import { retheme } from "@/lib/notes/live/live-preview-fences";
-import { stalled } from "./live-preview-fixture";
+import { stalled, steady } from "./live-preview-fixture";
 
 /** Whether some decoration replaces the range with a widget. */
 function drawn(view: EditorView, from: number, to: number): boolean {
@@ -376,20 +376,22 @@ describe("#2331 an edit redraws only the blocks it touched", () => {
       view.dispatch({ selection: { anchor: at(view, "Last") } });
       const whole = vi.spyOn(Tree.prototype, "iterate");
       for (const [name, spec, patched] of edits) {
-        whole.mockClear();
-        view.dispatch(spec(view));
-        // The note's own tree walked whole; the todo counts parse a tree of their own.
-        const tree = syntaxTree(view.state);
-        const walks = whole.mock.contexts.filter(
-          (t, i) => t === tree && whole.mock.calls[i]?.[0].from === undefined,
-        ).length;
-        if (patched) expect.soft(walks, `${name}: whole walks`).toBe(0);
-        expectDrawn(view, fresh(view, vim), name);
-        undo(view);
-        expectDrawn(view, fresh(view, vim), `${name}, undone`);
-        redo(view);
-        expectDrawn(view, fresh(view, vim), `${name}, redone`);
-        undo(view);
+        steady(() => {
+          whole.mockClear();
+          view.dispatch(spec(view));
+          // The note's own tree walked whole; the todo counts parse a tree of their own.
+          const tree = syntaxTree(view.state);
+          const walks = whole.mock.contexts.filter(
+            (t, i) => t === tree && whole.mock.calls[i]?.[0].from === undefined,
+          ).length;
+          if (patched) expect.soft(walks, `${name}: whole walks`).toBe(0);
+          expectDrawn(view, fresh(view, vim), name);
+          undo(view);
+          expectDrawn(view, fresh(view, vim), `${name}, undone`);
+          redo(view);
+          expectDrawn(view, fresh(view, vim), `${name}, redone`);
+          undo(view);
+        });
       }
       whole.mockRestore();
       view.destroy();
@@ -401,16 +403,16 @@ describe("#2331 an edit redraws only the blocks it touched", () => {
       'Text.\n\n<svg viewBox="0 0 2 2">\n\n    <circle r="1"/>\n\nAfter.\n',
       false,
     );
-    view.dispatch(type(view.state.doc.toString().indexOf("/>") + 2, "</svg>"));
+    steady(() => view.dispatch(type(view.state.doc.toString().indexOf("/>") + 2, "</svg>")));
     expectDrawn(view, fresh(view, false), "closed");
     view.destroy();
   });
 
   it("a fence made longer or shorter recounts the todos it turns into code or back", () => {
     const view = mount("```\nx\n```\n- [ ] parent\n  - [ ] child\n", false);
-    view.dispatch(type(0, "`"));
+    steady(() => view.dispatch(type(0, "`")));
     expectDrawn(view, fresh(view, false), "longer");
-    undo(view);
+    steady(() => undo(view));
     expectDrawn(view, fresh(view, false), "back");
     view.destroy();
   });
@@ -451,7 +453,7 @@ describe("#2331 an edit redraws only the blocks it touched", () => {
     });
     forceParsing(view, view.state.doc.length, 10_000);
     view.dispatch({});
-    view.dispatch({ changes: { from: at(view, "Title") + 5, insert: "x" } });
+    steady(() => view.dispatch({ changes: { from: at(view, "Title") + 5, insert: "x" } }));
     const other = new EditorView({
       state: EditorState.create({
         doc: view.state.doc,
@@ -521,9 +523,7 @@ describe("#2331 an edit redraws only the blocks it touched", () => {
       const near = half(vim, 3000, nested);
       const end = { anchor: near.state.doc.length };
       stalled(() => near.dispatch({ selection: end, scrollIntoView: true }));
-      const still = vi.spyOn(Date, "now").mockReturnValue(Date.now());
-      near.dispatch(type(end.anchor, "x"));
-      still.mockRestore();
+      steady(() => near.dispatch(type(end.anchor, "x")));
       expect(syntaxTreeAvailable(near.state, near.state.doc.length)).toBe(true);
       expectDrawn(near, fresh(near, vim), "parsed inside the key");
       near.destroy();
