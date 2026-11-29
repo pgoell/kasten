@@ -170,6 +170,13 @@ translate anything: a note written with CRLF line endings comes back with them
 intact and its digest matches the file. That is what makes a read-then-write
 round trip leave a Windows note alone instead of rewriting every line of it.
 
+A note found empty and written less than a second ago is read again until it
+holds text or that second has passed, as
+[`GET /api/files/{path}`](/reference/http-api/notes.md) does: an outside writer
+that truncates before it writes would otherwise hand the agent an empty note and
+its digest, which a save could then write over (#2354). The MCP tool `read_note`
+answers the same.
+
 Anything that is not a readable markdown file inside the vault is a `404`,
 including a path that climbs out of it. Every refusal reads as absent, so a typo
 and an attempt to escape the vault answer the same way.

@@ -30,6 +30,7 @@ from kasten_backend.search import search_vault
 from kasten_backend.vault import (
     landing,
     list_markdown_files,
+    read_settled,
     relative_path,
     resolve_folder,
     resolve_note,
@@ -228,7 +229,12 @@ async def read_note(settings: Settings, path: str) -> NoteRead | None:
         return None
 
     try:
-        return _read(settings.vault_path, note)
+        raw = await read_settled(note, Path.read_bytes)
+        if raw is None:
+            return None
+        return NoteRead(
+            path=relative_path(settings.vault_path, note), content=raw.decode(), sha=digest(raw)
+        )
     except OSError, UnicodeDecodeError:
         return None
 

@@ -57,7 +57,9 @@ A note found empty and written less than a second ago is read again every
 50 ms until it holds text or that second has passed. Editors, sync tools and
 `git checkout` truncate a file before they write it, and a read between the two
 would hand an open editor an empty note (#2353). An empty note older than that
-answers at once.
+answers at once. The agent's read, [`GET /agent/notes/{path}`](/reference/agent-api/routes.md)
+and its MCP tool `read_note`, waits the same way through the one settled read in
+`vault.py` (#2354).
 
 Anything that is not a readable markdown file inside the vault is a `404`:
 
