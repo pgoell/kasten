@@ -161,8 +161,8 @@ describe("a tap or a press on a wikilink follows it once", () => {
       await tapAt(point, time);
       // The new note mounts in a later task than the follow, which a slow
       // runner lets the second tap beat, landing on the old view. So the
-      // second waits until the new note's link is under the finger; one that
-      // then comes too late for Chrome to count as the second fails below.
+      // second waits until the new note's link is under the finger; its stamp
+      // keeps it a double tap however long that takes.
       await expect
         .poll(() => document.elementFromPoint(...local)?.closest(OPENED[kind].selector) ?? null, {
           message: "the new note's link under the finger",
