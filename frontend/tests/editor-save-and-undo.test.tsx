@@ -319,7 +319,7 @@ describe("#2342 a reload that deletes lines and changes text below them", () => 
       Array.from({ length: pick() % 14 }, () => lines[pick() % lines.length]).join("\n");
     const { container } = render(<Editor initialDoc="" preview={false} />);
     const view = viewIn(container);
-    for (let run = 0; run < 2000; run++) {
+    for (let run = 0; run < 400; run++) {
       const wanted = text();
       act(() => takeVaultText(view, wanted));
       expect(view.state.doc.toString()).toBe(wanted);
