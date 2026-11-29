@@ -121,7 +121,7 @@ async def move_file(
             # Renamed onto a reserved name, a note keeps its block: deleting it would lose its id.
             if reserved(source) and not reserved(relative):
                 # Settled when empty: an outside writer may have just truncated it (#2358).
-                held = target.read_text(encoding="utf-8") or await read_settled(target, _text)
+                held = _text(target) or await read_settled(target, _text)
                 if held is not None:
                     write_note(target, stamp(held))
             # After the note and before the prune, so a folder the pair has both

@@ -16,9 +16,9 @@ from kasten_backend.guide import placed, write_missing
 from kasten_backend.vault import list_markdown_files, read_settled, write_note
 
 BACKFILL_LABEL = "type backfill"
+"""What the pass calls its jj change, in the slot a note's path usually fills."""
 
 _text = partial(Path.read_text, encoding="utf-8")
-"""What the pass calls its jj change, in the slot a note's path usually fills."""
 
 READER = "reading-this-vault.md"
 """Where the note that says how this vault's links resolve lives, in the config folder.
@@ -68,7 +68,7 @@ async def backfill(root: Path) -> list[str]:
         notes = [relative for relative in list_markdown_files(root) if not reserved(relative)]
         # `write_note` puts back the CRLF that `read_text` takes out, so a
         # note written on Windows keeps its line endings.
-        held: dict[str, str | None] = {n: (root / n).read_text(encoding="utf-8") for n in notes}
+        held: dict[str, str | None] = {n: _text(root / n) for n in notes}
         # An empty note may be one an outside writer just truncated: wait for its text,
         # for all of them at once, so startup waits a second at most (#2358).
         empty = [relative for relative, text in held.items() if not text]
