@@ -234,7 +234,9 @@ Outgoing links are read off the note itself, and the note is written to the
 vault first, so a link you have just typed is in the list. A link to a note
 nobody has written yet is left out: the panel is a list of notes, and there is
 no note there to list. The editor already draws that link dotted, and `gf` is
-what turns it into a note.
+what turns it into a note. Pressed while the vault's list of notes is still
+loading, the panel waits for that list and opens once it is in; if the list
+fails to load, the panel stays shut rather than say the note links nowhere.
 
 Under the links, the backlinks panel lists the unlinked mentions: lines in other
 notes that name this note in plain words, under a heading of that name, the one
