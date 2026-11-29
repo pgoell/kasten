@@ -80,7 +80,7 @@ address elsewhere. A label opening with `^` is a footnote and never a link. The
 definition line stays as typed, as Obsidian's live preview shows it, and Copy
 as leaves it out. A `[text]` whose label nothing defines stays as typed,
 brackets and all, as Obsidian shows it, and Copy as keeps the brackets too.
-Such text draws plain, with no link colour or underline, so in bold or a
+Such text draws plain, with no link colour or underline, so in bold, a quote or a
 heading it looks like the words around it. The highlighter still colours the
 node as a link, so a mark over it takes that look back off (#441).
 

@@ -196,7 +196,7 @@ const LINKS = [
 
 // The cursor sits on `intro`, so no link is revealed.
 const DRAWN = [
-  ["intro", "see <L:the docs> now", "plain", "<R:[!note]> not a callout", "see <R:[text]> here"],
+  ["intro", "see <L:the docs> now", "plain", "[!note] not a callout", "see [text] here"],
   ["see [text] here", "see [text][ref] here", "see <L:a> here", "see <L:the docs> now"],
   ["see <L:borges> now", "<L:borges> and <D:ficciones>", "see <L:the story> now"],
   ["<D:2026-11-09> | <L:borges#The Aleph/2>", "<L:borges> <L:borges>", "a <L:|> b"],
