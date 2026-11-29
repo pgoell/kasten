@@ -74,14 +74,31 @@ function Lists({ store }: { store: ListsStore }) {
   const field = useRef<HTMLInputElement>(null);
   const now = Date.now();
 
+  // The waiting delete as of now: a reload fires hidden and pagehide with no render between, and it must go once.
+  const waiting = useRef<Pending | null>(null);
   // A delete still waiting is sent when the next one comes or the screen goes, never dropped.
   const sendPending = useRef<() => void>(() => undefined);
   sendPending.current = () => {
     clearTimeout(timer.current);
-    if (pending) store.remove(pending.list, pending.text);
+    const due = waiting.current;
+    waiting.current = null;
+    if (due) store.remove(due.list, due.text);
     setPending(null);
   };
-  useEffect(() => () => sendPending.current(), []);
+  useEffect(() => {
+    // A reload or a closed tab runs no React cleanup, and a phone closes a hidden tab with no event at all (#2055).
+    const leave = () => sendPending.current();
+    const onHide = () => {
+      if (document.visibilityState === "hidden") leave();
+    };
+    window.addEventListener("pagehide", leave);
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      document.removeEventListener("visibilitychange", onHide);
+      leave();
+    };
+  }, []);
 
   useEffect(() => {
     const onPop = (event: PopStateEvent) => {
@@ -136,12 +153,14 @@ function Lists({ store }: { store: ListsStore }) {
 
   function remove(text: string): void {
     sendPending.current();
-    setPending({ list: current, text });
+    waiting.current = { list: current, text };
+    setPending(waiting.current);
     timer.current = setTimeout(() => sendPending.current(), UNDO_MS);
   }
 
   function undo(): void {
     clearTimeout(timer.current);
+    waiting.current = null;
     setPending(null);
   }
 
