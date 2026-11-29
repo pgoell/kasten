@@ -1,5 +1,3 @@
-import { writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { leader, openApp, openNote, unstamped } from "../../../harness/app.ts";
 import { expect, test } from "../../../harness/stack.ts";
@@ -8,6 +6,7 @@ import {
   conflicted,
   ex,
   OUTSIDE,
+  outside,
   settled,
   sign,
   stillHeld,
@@ -77,7 +76,7 @@ test.describe(":e and :e! on the open note", () => {
     await expect
       .poll(async () => [await sign(page).getAttribute("aria-label"), await welcome(stack.vault)])
       .toEqual(["Saved", expect.stringContaining("typed here")]);
-    await writeFile(join(stack.vault, "Welcome.md"), OUTSIDE);
+    await outside(stack.vault);
     await expect.poll(() => held, { timeout: 15_000 }).toBeGreaterThan(0);
     await page.keyboard.type("Aand more");
     await page.keyboard.press("Escape");

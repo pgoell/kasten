@@ -111,11 +111,22 @@ export function leftOf(element: Element): [number, number] {
   return framed([box.left + 2, box.top + box.height / 2]);
 }
 
-/** A finger put down at `x`, `y` in the page and lifted again. */
-export async function tapAt([x, y]: [number, number]): Promise<void> {
-  await cdp().send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
-  await cdp().send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+/**
+ * A finger put down at `x`, `y` in the page and lifted again, at `time` in seconds when given. Chrome counts a
+ * second tap by the events' times, so taps stamped close together stay a double tap on a loaded box (#2349).
+ */
+export async function tapAt([x, y]: [number, number], time?: number): Promise<void> {
+  const at = (offset: number) => (time === undefined ? {} : { timestamp: time + offset });
+  await cdp().send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x, y }],
+    ...at(0),
+  });
+  await cdp().send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [], ...at(0.02) });
 }
+
+/** Now on the clock `tapAt` takes. */
+export const tapClock = (): number => Date.now() / 1000;
 
 /** A left button pressed and let go at `x`, `y`, with ctrl as 2 and meta as 4, as click `count`. */
 export async function pressAt(
@@ -138,8 +149,9 @@ export async function act(element: Element, how: How): Promise<void> {
 export async function twice(element: Element, how: How): Promise<void> {
   const point = on(element);
   if (how === "tap") {
-    await tapAt(point);
-    await tapAt(point);
+    const time = tapClock();
+    await tapAt(point, time);
+    await tapAt(point, time + 0.1);
     return;
   }
   for (const count of [1, 2]) await pressAt(point, how === "ctrl" ? 2 : 4, count);

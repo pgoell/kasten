@@ -24,6 +24,7 @@ import {
   stubOpen,
   tapAt,
   tapCleanup,
+  tapClock,
   VIMS,
 } from "./wikilink-tap-fixture";
 
@@ -81,8 +82,9 @@ describe("a tap or a press on a wikilink follows it once", () => {
       onTestFinished(() => document.removeEventListener("click", count, true));
 
       const point = on(host.querySelector(".cm-wikilink") as Element);
-      await tapAt(point);
-      await tapAt(point);
+      const time = tapClock();
+      await tapAt(point, time);
+      await tapAt(point, time + 0.1);
       await bothLanded(details);
       expect(host.querySelector(".cm-wikilink")?.textContent, "the note followed to").toBe("Z");
       expect(follow).toHaveBeenCalledExactlyOnceWith("Y");
@@ -155,17 +157,18 @@ describe("a tap or a press on a wikilink follows it once", () => {
       const box = link.getBoundingClientRect();
       const local: [number, number] = [box.left + box.width / 2, box.top + box.height / 2];
       const point = on(link);
-      await tapAt(point);
+      const time = tapClock();
+      await tapAt(point, time);
       // The new note mounts in a later task than the follow, which a slow
       // runner lets the second tap beat, landing on the old view. So the
-      // second waits until the new note's link is under the finger; one that
-      // then comes too late for Chrome to count as the second fails below.
+      // second waits until the new note's link is under the finger; its stamp
+      // keeps it a double tap however long that takes.
       await expect
         .poll(() => document.elementFromPoint(...local)?.closest(OPENED[kind].selector) ?? null, {
           message: "the new note's link under the finger",
         })
         .not.toBeNull();
-      await tapAt(point);
+      await tapAt(point, time + 0.1);
       await bothLanded(details);
       const second = targets[1];
       expect(
