@@ -359,7 +359,7 @@ export async function walkBackoff(
 /**
  * Each drawn line and table cell but the blank ones, its runs wrapped by look: `<L:…>` the link
  * colour underlined, `<D:…>` muted and dotted (a dead link), `<U:…>` underlined in another ink,
- * `<R:…>` muted with no line (a relation's name, or a quote's plain brackets).
+ * `<R:…>` muted with no line (a relation's name).
  */
 export const drawn = (page: Page): Promise<string[]> =>
   page.locator(".cm-content:visible").evaluate((content) => {
