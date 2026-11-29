@@ -38,7 +38,8 @@ while IFS= read -r line; do
 done < <(sed -n 's/^- Journey: //p' "$here"/features/*.md)
 
 escape() { sed 's/[][\.*^$+?(){}|/]/\\&/g'; }
-count() { { bunx playwright test "$@" --list 2>&1 || true; } | sed -n 's/^Total: \([0-9]*\) test.*/\1/p'; }
+# --no-deps: chromium depends on the compose project, whose journeys a list or run takes whatever the filter (#2364).
+count() { { bunx playwright test "$@" --no-deps --list 2>&1 || true; } | sed -n 's/^Total: \([0-9]*\) test.*/\1/p'; }
 grep=$(printf '%s\n' "${titles[@]}" | escape | paste -sd '|')
 cd "$root/e2e"
 
@@ -55,7 +56,7 @@ if [ "$listed" != "${#titles[@]}" ]; then
   exit 1
 fi
 
-timeout 600 bunx playwright test "${files[@]}" -g "$grep" --reporter=list 2>&1 | tee "$out/always.log"
+timeout 600 bunx playwright test "${files[@]}" -g "$grep" --no-deps --reporter=list 2>&1 | tee "$out/always.log"
 if [ "$#" -gt 0 ]; then
   timeout 600 bunx playwright test "$@" --reporter=list 2>&1 | tee "$out/touched.log"
 fi
