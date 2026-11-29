@@ -438,7 +438,7 @@ describe("#2331 an edit redraws only the blocks it touched", () => {
     const view = mount(Array(300).fill(block).join("\n\n"), false);
     view.dispatch({ selection: { anchor: 3 } });
     const lines = vi.spyOn(Text.prototype, "lineAt");
-    view.dispatch(type(3, "x"));
+    steady(() => view.dispatch(type(3, "x")));
     expect(lines.mock.calls.length).toBeLessThan(100);
     lines.mockRestore();
     view.destroy();

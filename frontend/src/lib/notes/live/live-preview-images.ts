@@ -1,4 +1,4 @@
-import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
+import { ensureSyntaxTree, syntaxTree, syntaxTreeAvailable } from "@codemirror/language";
 import type { EditorState, Text } from "@codemirror/state";
 import {
   Decoration,
@@ -7,7 +7,7 @@ import {
   type ViewUpdate,
   WidgetType,
 } from "@codemirror/view";
-import type { SyntaxNode } from "@lezer/common";
+import type { SyntaxNode, Tree } from "@lezer/common";
 import { linkAddress, unescaped, urlLinkAt } from "@/lib/markdown/link-reference";
 import { isAudio, soundPlayer } from "@/lib/notes/embeds/audio";
 import { clipPlayer, isClipAddress } from "@/lib/notes/embeds/clip";
@@ -181,6 +181,54 @@ function embeddedSounds(state: EditorState): Set<string> | null {
   return sources;
 }
 
+/** The blocks of `tree` that `[from, to]` reaches, as one span. */
+function blocksAt(tree: Tree, from: number, to: number): [number, number] {
+  let [low, high] = [from, to];
+  tree.iterate({
+    from,
+    to,
+    enter: (node) => {
+      if (node.name === "Document" || node.name === "Body") return;
+      [low, high] = [Math.min(low, node.from), Math.max(high, node.to)];
+      return false;
+    },
+  });
+  return [low, high];
+}
+
+/**
+ * Whether an edit can have taken a kept sound out of the note, so the whole note is read again (#2363).
+ * Only by changing blocks that held its embed or a link definition; a fence opened above reaches the embed's block.
+ * Past the parse it cannot, since nothing above a line reads it.
+ */
+function maySilence({ changes, startState, state }: ViewUpdate, kept: Set<string>): boolean {
+  const [before, after] = [syntaxTree(startState), syntaxTree(state)];
+  const back = changes.invertedDesc;
+  let may = false;
+  changes.iterChangedRanges((fromA, toA, fromB, toB) => {
+    if (may || !syntaxTreeAvailable(startState, toA)) return;
+    if (!syntaxTreeAvailable(state, toB)) {
+      may = true;
+      return;
+    }
+    const [oldFrom, oldTo] = blocksAt(before, fromA, toA);
+    const [newFrom, newTo] = blocksAt(after, fromB, toB);
+    before.iterate({
+      from: Math.min(oldFrom, back.mapPos(newFrom, -1)),
+      to: Math.max(oldTo, back.mapPos(newTo, 1)),
+      enter: (node) => {
+        if (node.name === "LinkReference") may = true;
+        else if (node.name === "Image") {
+          const drawn = drawnImage(startState, node.node);
+          may ||= drawn?.kind === "sound" && kept.has(drawn.source);
+        }
+        return !may;
+      },
+    });
+  });
+  return may;
+}
+
 /** The editor each drawn sound belongs to, so its widget's teardown finds that editor's shelf. */
 const drawnIn = new WeakMap<HTMLElement, EditorView>();
 /** The widget that last drew each sound, so a kept one goes back to its own player first. */
@@ -238,7 +286,8 @@ class Shelf {
   update(update: ViewUpdate): void {
     if (this.holder.childElementCount === 0) return;
     this.view.requestMeasure({ key: this, read: () => null, write: () => this.adopt() });
-    if (!update.docChanged) return;
+    const kept = new Set([...this.holder.children].map((audio) => audio.getAttribute("src") ?? ""));
+    if (!update.docChanged || !maySilence(update, kept)) return;
     const sources = embeddedSounds(update.state);
     if (sources === null) return;
     for (const audio of [...this.holder.children] as HTMLAudioElement[]) {
