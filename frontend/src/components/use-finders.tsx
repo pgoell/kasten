@@ -5,6 +5,7 @@ import { NoteFinder } from "@/components/finder/note-finder";
 import { useReadingBook } from "@/components/finder/use-reading-book";
 import { NoteSearch } from "@/components/note/note-search";
 import type { PaneMoves } from "@/components/use-pane-moves";
+import { fetchFiles } from "@/lib/core/api";
 import { outgoingLinks } from "@/lib/notes/links/wikilink";
 import type { NoteOpening } from "@/lib/notes/note/use-note-opening";
 import { openBookInFocused } from "@/lib/panes/layout/pane-contents";
@@ -112,11 +113,17 @@ export function useFinders({
       showLinksOut: async () => {
         if (panePath === undefined) return;
         await saveFirst();
+        // From the cache at the press, waiting if it is still out: a key can beat the listing's render (#2035).
+        const notes = await queryClient
+          .ensureQueryData({ queryKey: ["files"], queryFn: fetchFiles })
+          .catch(() => undefined);
+        // A failed listing opens nothing, never a false "links nowhere".
+        if (notes === undefined) return;
         const text = queryClient.getQueryData<string>(["note", panePath]) ?? "";
-        setLinksOut(outgoingLinks(text, data ?? []));
+        setLinksOut(outgoingLinks(text, notes));
       },
     }),
-    [panePath, saveFirst, queryClient, data, openReadingBook],
+    [panePath, saveFirst, queryClient, openReadingBook],
   );
 
   const element = (
