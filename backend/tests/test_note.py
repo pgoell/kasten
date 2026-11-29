@@ -313,17 +313,30 @@ async def test_a_note_that_stays_empty_answers_empty_once_it_settles(
 
 @pytest.mark.parametrize("how", READS)
 async def test_an_empty_note_written_long_ago_answers_at_once(
-    client: AsyncClient, agent_vault: Path, bearer: dict[str, str], how: str
+    client: AsyncClient,
+    agent_vault: Path,
+    bearer: dict[str, str],
+    how: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     note = agent_vault / "empty.md"
     note.write_text("")
     os.utime(note, (time.time() - 60, time.time() - 60))
+    # Polls, not the clock: a loaded CI runner took 0.54 s over a read that never polled.
+    polls: list[float] = []
+    sleep = asyncio.sleep
 
-    started = time.monotonic()
+    async def counted(delay: float, *args: Any) -> Any:
+        if delay == vault_module.POLL_S:
+            polls.append(delay)
+        return await sleep(delay, *args)
+
+    monkeypatch.setattr(vault_module.asyncio, "sleep", counted)
+
     content, _ = await read(client, how, "empty.md", bearer)
 
     assert content == ""
-    assert time.monotonic() - started < vault_module.POLL_S * 4
+    assert polls == []
 
 
 @pytest.mark.parametrize("how", READS)
