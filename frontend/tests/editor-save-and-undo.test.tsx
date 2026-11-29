@@ -308,8 +308,15 @@ describe("#2342 a reload that deletes lines and changes text below them", () => 
     ],
     ["text added to a line", "ab\nabc\nq", "abc\nabc\nr", "b"],
     ["text cut from a line", "abc\nab\nq", "ab\nab\nr", "b"],
+    [
+      "a table deleted whose head the next one's starts with",
+      "x\n\n| a |\n| - |\n| 1 |\n\n| a | b |\n| - | - |\n| 1 | 2 |\n",
+      "x\n\n| a | b |\n| - | - |\n| 1 | 2 |\nafter",
+      "| 1 | 2 |",
+    ],
+    ["a line deleted that the next one starts with", "a\nab\nc\n", "ab\nc\nd", "ab"],
   ])(
-    "keeps %s in place where a line further down matches its new text",
+    "keeps the cursor on its own text through %s, where a line further down matches the new text",
     (_, held, wanted, under) => {
       const { container } = render(<Editor initialDoc={held} preview={false} />);
       const view = viewIn(container);

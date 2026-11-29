@@ -57,11 +57,16 @@ function split(held: string, wanted: string, floor: number, span: Span, out: Cha
   const shift = at - from;
   // `lastIndexOf` reads a start of -1 as 0, which would put the line past `from`.
   const line = from === 0 ? 0 : Math.max(floor, held.lastIndexOf("\n", from - 1) + 1);
-  // One line holding the other's whole text is that line edited, whatever matches further down.
+  // One line holding the other's whole text, with the same line under it, is that line edited,
+  // whatever matches further down; with another line under it, it is a deleted or new line.
   const oldEnd = line + lineLength(held, line);
   const newEnd = line + shift + lineLength(wanted, line + shift);
   const shorter = Math.min(oldEnd - line, newEnd - line - shift);
-  if (shorter > 0 && from - line >= shorter && oldEnd <= to && newEnd <= insertTo) {
+  const under = (text: string, end: number) =>
+    text.slice(end, end + 1 + lineLength(text, end + 1) + 1);
+  const edited =
+    shorter > 0 && from - line >= shorter && under(held, oldEnd) === under(wanted, newEnd);
+  if (edited && oldEnd <= to && newEnd <= insertTo) {
     out.push({ from, to: oldEnd, insert: wanted.slice(at, newEnd) });
     spans(held, wanted, oldEnd, newEnd, out);
     return;
