@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { gateway, vaultWith, walkBackoff } from "../../harness/app.ts";
 import { expect, test } from "../../harness/stack.ts";
-import { openReview } from "./review.ts";
+import { openReview, sitPaused } from "./review.ts";
 
 const ALPHA = "03 Flashcards/alpha.md";
 const DECKS = {
@@ -124,8 +124,7 @@ async function sitAlpha(page: Page, vault: string, fail: (page: Page) => Promise
   await expect(deck).toContainText("1 new");
   const reads = await fail(page);
   await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
-  await deck.click();
-  await expect.poll(reads).toBe(1);
+  await sitPaused(page, deck, reads);
   return reads;
 }
 

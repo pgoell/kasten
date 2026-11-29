@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { leader, openApp, runCommand, vaultWith } from "../../harness/app.ts";
 import { expect } from "../../harness/stack.ts";
 
@@ -67,4 +67,15 @@ export async function sitDeck(
   await openReview(page);
   await page.locator(`button[data-deck="${deck}"]`).click();
   await expect(page.getByTestId("review-card")).not.toBeEmpty();
+}
+
+/** Clicks `deck` on a paused clock and runs it in 10 ms steps until `read` counts one: the sitting's own limits read reaches the screen through a timer (#1995). */
+export async function sitPaused(page: Page, deck: Locator, read: () => number): Promise<void> {
+  await deck.click();
+  await expect
+    .poll(async () => {
+      if (read() === 0) await page.clock.runFor(10);
+      return read();
+    })
+    .toBe(1);
 }

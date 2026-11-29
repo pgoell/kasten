@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import type { Locator, Page, Response } from "@playwright/test";
 import {
   bodyOf,
@@ -6,10 +7,12 @@ import {
   localDate,
   noteText,
   openApp,
+  phone,
   vaultWith,
   walkBackoff,
 } from "../../harness/app.ts";
 import { expect, test } from "../../harness/stack.ts";
+import { outside } from "../panes/conflict/conflicted.ts";
 import { openReview } from "./review.ts";
 
 const DUE = "<!--SR:!2020-01-01,3,250-->";
@@ -45,22 +48,75 @@ test("a deck under a daily limit asks the due and new cards its row promised, th
   await expect(page.getByTestId("review-done")).toContainText("3 answered");
 });
 
-test("a sitting started after decks.md gained its line asks under that line, not the overview's older read", async ({
+const LIMITS_FILE = "99 Misc/01 Config/decks.md";
+const LIMITS_API = (url: URL) => url.pathname === "/api/review/limits";
+const trivia = (page: Page) => page.locator('button[data-deck="trivia"]');
+
+/** Opens the overview on trivia with no line for it, by tap from home on a phone, then writes the line as another program would, `wait` ms before the sitting. */
+async function lateLine(page: Page, vault: string, wait = 0, tap = false) {
+  // Another deck's line, so the folder is there for outside()'s hidden file.
+  await vaultWith(vault, { ...TRIVIA, [LIMITS_FILE]: "alpha: 5 new\n" });
+  await page.clock.install();
+  if (tap) {
+    await page.goto("/");
+    await page.getByRole("button", { name: /cards waiting$/ }).tap();
+  } else await openReview(page);
+  await expect(trivia(page)).toContainText("3 due");
+  await outside(join(vault, LIMITS_FILE), LIMITS[LIMITS_FILE]);
+  if (wait) await page.clock.fastForward(wait);
+}
+
+/** The sitting asks under trivia's line: three cards, the first due one first. */
+async function underLine(page: Page) {
+  await expect(page.getByTestId("review-question")).toHaveText("Due one?");
+  await expect(page.getByText(/^\d+ left$/)).toHaveText("3 left");
+}
+
+// Within the app's 10 s staleTime as well as past it: a sitting reads the limits afresh as it starts (#1995).
+for (const wait of [0, 11_000]) {
+  test(`a sitting started ${wait} ms after decks.md gained its line asks under that line, not the overview's older read`, async ({
+    page,
+    stack,
+  }) => {
+    await lateLine(page, stack.vault, wait);
+    await trivia(page).click();
+    await underLine(page);
+  });
+}
+
+test.describe("on a phone", () => {
+  test.use(phone);
+  test("a sitting tapped open right after decks.md gained its line asks under that line", async ({
+    page,
+    stack,
+  }) => {
+    await lateLine(page, stack.vault, 0, true);
+    await trivia(page).tap();
+    await underLine(page);
+  });
+});
+
+test("a sitting's start reads the limits once, and going back to the overview reads them no more", async ({
   page,
   stack,
 }) => {
-  await vaultWith(stack.vault, TRIVIA);
-  await page.clock.install();
-  await openReview(page);
-  const row = page.locator('button[data-deck="trivia"]');
-  // The overview has read the limits with no line for the deck; the line lands on disk after.
-  await expect(row).toContainText("3 due");
-  await vaultWith(stack.vault, LIMITS);
-  // Past the app's 10 s staleTime, so the read is stale; a younger one is used as it is (#1995).
-  await page.clock.fastForward(11_000);
-  await row.click();
-  await expect(page.getByTestId("review-question")).toHaveText("Due one?");
-  await expect(page.getByText(/^\d+ left$/)).toHaveText("3 left");
+  let reads = 0;
+  await page.route(LIMITS_API, (route) => {
+    if (route.request().method() === "GET") reads += 1;
+    return route.fallback();
+  });
+  await lateLine(page, stack.vault);
+  expect(reads).toBe(1);
+  for (const sat of [2, 3]) {
+    await trivia(page).click();
+    await underLine(page);
+    expect(reads).toBe(sat);
+    await page.getByRole("button", { name: /Decks/ }).click();
+    await expect(trivia(page)).toContainText("2 due");
+    // Proving a read that does not come: one sent is on the wire in a few ms.
+    await page.waitForTimeout(500);
+    expect(reads).toBe(sat);
+  }
 });
 
 test.describe("the deck counts through a backend that restarts (#1139)", () => {
@@ -280,12 +336,10 @@ test.describe("a new card rated again (#816)", () => {
 });
 
 test.describe("Try again on daily limits whose read failed for good (#1167, #1170, #1171)", () => {
-  const LIMITS_API = (url: URL) => url.pathname === "/api/review/limits";
   const ALERT = "The daily limits could not be read: GET /api/review/limits failed with 502";
   const limitsAlert = (page: Page) => page.getByRole("alert").filter({ hasText: "daily limits" });
   const tryAgain = (page: Page) => page.getByRole("button", { name: "Try again" });
   const left = (page: Page) => page.getByText(/^\d+ left$/);
-  const trivia = (page: Page) => page.locator('button[data-deck="trivia"]');
 
   /** Runs the paused clock until `target` shows: the query's answers reach the screen through a timer. */
   const shown = (page: Page, target: Locator) =>
@@ -297,17 +351,11 @@ test.describe("Try again on daily limits whose read failed for good (#1167, #117
       .toBeGreaterThan(0);
 
   /**
-   * Sits trivia once the overview has read the limits and that read is stale, so the sitting reads
-   * them itself; every later limits read fails while `backend.down`, and `later` lands on disk first.
+   * Sits trivia `wait` ms after decks.md gained its line, which the overview's read lacks; every
+   * later limits read fails while `backend.down`.
    */
-  async function failedSitting(page: Page, vault: string, later = LIMITS) {
-    await vaultWith(vault, TRIVIA);
-    await page.clock.install();
-    await openReview(page);
-    await expect(trivia(page)).toContainText("3 due");
-    await vaultWith(vault, later);
-    // Past the app's 10 s staleTime; a younger answer is used as it is.
-    await page.clock.fastForward(11_000);
+  async function failedSitting(page: Page, vault: string, wait = 11_000) {
+    await lateLine(page, vault, wait);
     const backend = { down: true };
     const failed = await gateway(page, LIMITS_API, () => backend.down);
     await trivia(page).click();
@@ -315,6 +363,16 @@ test.describe("Try again on daily limits whose read failed for good (#1167, #117
     await expect(limitsAlert(page)).toHaveText(ALERT);
     return { backend, failed };
   }
+
+  test("#1995 a sitting whose fresh limits read fails within 10 s of the overview's asks no card", async ({
+    page,
+    stack,
+  }) => {
+    const { failed } = await failedSitting(page, stack.vault, 0);
+    await expect(page.getByTestId("review-card")).toHaveCount(0);
+    await expect(tryAgain(page)).toBeVisible();
+    expect(failed()).toBe(8);
+  });
 
   test("#1171 A4 I2 #1167 A1 I3 a sitting whose limits refetch fails asks no card; Enter on Try again once the backend is back asks under decks.md as it reads now", async ({
     page,

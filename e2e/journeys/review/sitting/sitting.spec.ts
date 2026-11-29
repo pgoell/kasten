@@ -9,7 +9,7 @@ import {
   vaultWith,
 } from "../../../harness/app.ts";
 import { expect, test } from "../../../harness/stack.ts";
-import { openReview } from "../review.ts";
+import { openReview, sitPaused } from "../review.ts";
 
 const FRANCE = "What is the capital of France?::Paris";
 
@@ -348,10 +348,10 @@ test("a sitting whose one deck note fails for good reads its other deck note no 
   await openReview(page);
   const deck = page.locator('button[data-deck="two"]');
   await expect(deck).toBeEnabled();
-  await failReads(page, one, 500);
+  const readsOfOne = await failReads(page, one, 500);
   const readsOfTwo = await failReads(page, two, 502);
   await pauseClock(page);
-  await deck.click();
+  await sitPaused(page, deck, readsOfOne);
   await expect(page.getByRole("alert")).toContainText(`${one} failed with 500`);
   await expect.poll(readsOfTwo).toBe(1);
   await pastBackoff(page);
