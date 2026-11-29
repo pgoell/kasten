@@ -5,9 +5,13 @@ The reserved filenames are the whole of this file's first half: OKF gives
 and the bytes that arrive are the bytes on disk.
 """
 
+import asyncio
+import os
+import time
 from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, call
 
+import pytest
 from asgi_lifespan import LifespanManager
 
 from kasten_backend.main import app
@@ -18,11 +22,11 @@ from kasten_backend.okf import (
     READER_PATH,
     backfill,
 )
+from kasten_backend.vault import POLL_S, SETTLE_S
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    import pytest
     from httpx import AsyncClient
 
 
@@ -336,3 +340,105 @@ async def test_the_index_guide_is_not_stamped_into_a_reserved_name(startup_vault
         pass
 
     assert "\nid: " in (startup_vault / INDEX_GUIDE_PATH).read_text(encoding="utf-8")
+
+
+# An outside writer truncates a note, then writes it: editors and `git checkout` do (#2358).
+async def truncated(path: Path, text: str, after: float) -> None:
+    """Truncate `path` now and write `text` into the same open file `after` seconds later."""
+    held = path.open("w", encoding="utf-8")
+    await asyncio.sleep(after)
+    held.write(text)
+    held.close()
+
+
+def aged(path: Path) -> Path:
+    os.utime(path, (time.time() - 60, time.time() - 60))
+    return path
+
+
+async def test_backfill_waits_for_a_note_an_outside_writer_just_truncated(tmp_path: Path) -> None:
+    written = note(tmp_path, "borges.md", "# old\n")
+
+    started = time.monotonic()
+    await asyncio.gather(truncated(written, "# borges\n", 0.3), backfill(tmp_path))
+
+    assert written.read_text(encoding="utf-8") == "---\ntype: Note\n---\n# borges\n"
+    assert time.monotonic() - started < SETTLE_S
+
+
+async def test_backfill_types_notes_that_stay_empty_after_one_wait(tmp_path: Path) -> None:
+    empty = [note(tmp_path, f"{name}.md", "") for name in "abc"]
+
+    started = time.monotonic()
+    await backfill(tmp_path)
+
+    assert [path.read_text(encoding="utf-8") for path in empty] == ["---\ntype: Note\n---\n"] * 3
+    assert SETTLE_S - 0.1 <= time.monotonic() - started < SETTLE_S * 1.5
+
+
+async def test_backfill_types_an_old_empty_note_at_once(tmp_path: Path) -> None:
+    empty = aged(note(tmp_path, "old.md", ""))
+
+    started = time.monotonic()
+    await backfill(tmp_path)
+
+    assert empty.read_text(encoding="utf-8") == "---\ntype: Note\n---\n"
+    assert time.monotonic() - started < POLL_S * 4
+
+
+async def test_backfill_skips_a_note_deleted_while_it_waits(tmp_path: Path) -> None:
+    gone = note(tmp_path, "gone.md", "")
+
+    async def delete_later() -> None:
+        await asyncio.sleep(0.2)
+        gone.unlink()
+
+    changed, _ = await asyncio.gather(backfill(tmp_path), delete_later())
+
+    assert changed == []
+    assert not gone.exists()
+
+
+async def test_backfill_reads_a_note_with_text_without_waiting(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The pass runs over thousands of notes at startup: only an empty read pays for the wait.
+    settled = MagicMock()
+    monkeypatch.setattr("kasten_backend.okf.read_settled", settled, raising=False)
+    note(tmp_path, "borges.md", "# borges\n")
+
+    assert await backfill(tmp_path) == ["borges.md"]
+    assert settled.call_count == 0
+
+
+async def test_a_move_off_a_reserved_name_waits_for_a_note_just_truncated(
+    client: AsyncClient, vault: Path
+) -> None:
+    index = note(vault, "index.md", "# old\n")
+
+    _, response = await asyncio.gather(
+        truncated(index, "# Was the index\n", 0.3),
+        client.patch("/api/files/index.md", json={"path": "ideas.md"}),
+    )
+
+    written = (vault / "ideas.md").read_text(encoding="utf-8")
+    assert written.endswith("---\n# Was the index\n")
+    assert "\nid: " in written
+    assert response.json()["content"] == written
+
+
+@pytest.mark.parametrize("age", [0, 60])
+async def test_a_move_off_a_reserved_name_stamps_an_empty_note(
+    client: AsyncClient, vault: Path, age: int
+) -> None:
+    index = note(vault, "index.md", "")
+    os.utime(index, (time.time() - age, time.time() - age))
+
+    started = time.monotonic()
+    await client.patch("/api/files/index.md", json={"path": "ideas.md"})
+
+    waited = time.monotonic() - started
+    assert waited >= SETTLE_S - 0.1 if age == 0 else waited < SETTLE_S / 2
+    written = (vault / "ideas.md").read_text(encoding="utf-8")
+    assert written.startswith("---\n")
+    assert "\nid: " in written

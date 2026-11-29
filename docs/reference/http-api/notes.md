@@ -59,7 +59,9 @@ A note found empty and written less than a second ago is read again every
 would hand an open editor an empty note (#2353). An empty note older than that
 answers at once. The agent's read, [`GET /agent/notes/{path}`](/reference/agent-api/routes.md)
 and its MCP tool `read_note`, waits the same way through the one settled read in
-`vault.py` (#2354).
+`vault.py` (#2354). So do two writes that read a note themselves: the startup
+`type` backfill and the stamp of a note moved off a reserved name; the backfill
+waits for all its empty notes at once, a second at most (#2358).
 
 Anything that is not a readable markdown file inside the vault is a `404`:
 

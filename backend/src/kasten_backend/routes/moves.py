@@ -1,6 +1,8 @@
 """Routes that move, delete and restore notes and folders, and preview what a move rewrites."""
 
 from datetime import datetime
+from functools import partial
+from pathlib import Path
 from typing import Annotated
 from zoneinfo import ZoneInfo
 
@@ -25,6 +27,7 @@ from kasten_backend.trash import (
     restore,
 )
 from kasten_backend.vault import (
+    read_settled,
     relative_path,
     resolve_folder,
     resolve_folder_path,
@@ -34,6 +37,7 @@ from kasten_backend.vault import (
 )
 
 router = APIRouter()
+_text = partial(Path.read_text, encoding="utf-8")
 
 
 class NoteMove(BaseModel):
@@ -116,7 +120,10 @@ async def move_file(
             # A file exempt by its name is a note under any other, so it is stamped where it lands.
             # Renamed onto a reserved name, a note keeps its block: deleting it would lose its id.
             if reserved(source) and not reserved(relative):
-                write_note(target, stamp(target.read_text(encoding="utf-8")))
+                # Settled when empty: an outside writer may have just truncated it (#2358).
+                held = _text(target) or await read_settled(target, _text)
+                if held is not None:
+                    write_note(target, stamp(held))
             # After the note and before the prune, so a folder the pair has both
             # left is one the prune can take.
             move_asset_beside(note, target)
