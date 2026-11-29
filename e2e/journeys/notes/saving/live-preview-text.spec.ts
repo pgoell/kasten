@@ -1,5 +1,13 @@
 import type { Page } from "@playwright/test";
-import { leader, noteText, openApp, openNote, unstamped, vaultWith } from "../../../harness/app.ts";
+import {
+  leader,
+  noteText,
+  openApp,
+  openNote,
+  phone,
+  unstamped,
+  vaultWith,
+} from "../../../harness/app.ts";
 import { expect, test } from "../../../harness/stack.ts";
 import { openReview } from "../../review/review.ts";
 
@@ -309,21 +317,33 @@ test.describe("a [text] with no (url) (#441)", () => {
     "see [**b** `c` ~~s~~ [[n]] #t] here",
     "see [a](https://example.com) here",
     "`c` [[n]] #t",
+    "~~a [s] b~~",
+    "see ![alt][ref] here",
   ].join("\n\n");
 
-  /** The look of the character `skip` past `needle` in drawn line `line` of the open note. */
+  /**
+   * The look of the character `skip` past `needle` in drawn line `line` of the open note. Its lines
+   * are every one drawn on it, an outer span's too: text-decoration does not inherit.
+   */
   const look = (page: Page, line: number, needle: string, skip = 0) =>
     drawn(page, line).evaluate(
       (el, [needle, skip]) => {
+        const drawnLines = (from: Element) => {
+          const lines = new Set<string>();
+          for (let up: Element | null = from; up && up !== el; up = up.parentElement)
+            lines.add(getComputedStyle(up).textDecorationLine);
+          lines.delete("none");
+          return [...lines].join(" ") || "none";
+        };
         const at = (el.textContent ?? "").indexOf(needle as string) + (skip as number);
         const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
         let seen = 0;
         for (let node = walk.nextNode(); node; node = walk.nextNode()) {
           const length = node.textContent?.length ?? 0;
           if (at < seen + length) {
-            const style = getComputedStyle(node.parentElement as Element);
-            const { color, textDecorationLine, fontWeight, fontSize } = style;
-            return { color, textDecorationLine, fontWeight, fontSize };
+            const span = node.parentElement as Element;
+            const { color, fontWeight, fontSize } = getComputedStyle(span);
+            return { color, lines: drawnLines(span), fontWeight, fontSize };
           }
           seen += length;
         }
@@ -341,22 +361,22 @@ test.describe("a [text] with no (url) (#441)", () => {
     expect(await look(page, 4, "[b]")).toEqual(await look(page, 4, "x "));
     expect(await look(page, 6, "[h]")).toEqual(await look(page, 6, "a "));
     for (const part of ["[text]", "[ref]"]) expect(await look(page, 8, part)).toEqual(prose);
-    // Off the link look only: the quote's muted colour does not reach inside the brackets (#2049).
-    const quoted = await look(page, 10, "[x]");
-    expect(quoted.color).not.toBe((await look(page, 14, "a")).color);
-    expect(quoted.textDecorationLine).toBe("none");
+    // Off the link look only: the quote's colour reaches inside the brackets (#2049).
+    expect(await look(page, 10, "[x]")).toEqual(await look(page, 10, " done"));
     expect(await look(page, 12, "[")).toEqual(prose);
     expect(await look(page, 12, "[b", 1)).toEqual(await look(page, 4, "x "));
     expect(await look(page, 12, "b c", 2)).toEqual(await look(page, 16, "c"));
-    // Colour only: the reset also takes the wikilink's underline inside the brackets (#2049).
-    expect((await look(page, 12, "s n", 2)).color).toBe((await look(page, 16, " n", 1)).color);
+    expect(await look(page, 12, "s n", 2)).toEqual(await look(page, 16, " n", 1));
     expect(await look(page, 12, "#t")).toEqual(await look(page, 16, "#t"));
+    expect(await look(page, 18, "[s]")).toEqual(await look(page, 18, "a "));
+    expect(await look(page, 20, "[ref]")).toEqual(prose);
     // A real link keeps the link's look, which the reads above would have shown.
-    expect((await look(page, 14, "a")).color).not.toBe(prose.color);
+    const link = await look(page, 14, "a");
+    expect([link.color === prose.color, link.lines]).toEqual([false, "underline"]);
   }
 
   for (const vim of ["on", "off"]) {
-    test(`draws as plain text with the cursor away and on it, bold, a heading and kasten's marks kept, vim ${vim}`, async ({
+    test(`draws as plain text with the cursor away and on it, bold, a heading, a quote and kasten's marks kept, vim ${vim}`, async ({
       page,
       stack,
     }) => {
@@ -372,6 +392,37 @@ test.describe("a [text] with no (url) (#441)", () => {
       await expect(page.locator(".cm-content:focus .cm-activeLine")).toHaveText("see [text] here");
       const prose = await look(page, 2, "see");
       for (const part of ["[", "text", "]"]) expect(await look(page, 2, part)).toEqual(prose);
+
+      // Onto the quote's line, which shows its source.
+      if (vim === "on") await page.keyboard.press("Escape");
+      await down(page, vim, 10);
+      await expect(page.locator(".cm-content:focus .cm-activeLine")).toHaveText("> [x] done");
+      expect(await look(page, 10, "[x]")).toEqual(await look(page, 10, " done"));
     });
   }
+
+  test.describe("in the dark theme", () => {
+    test.use({ colorScheme: "dark" });
+    test("draws as plain text, a quote's colour kept", async ({ page, stack }) => {
+      await opened(page, stack.vault, BRACKETS, "off");
+      await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+      await plainEverywhere(page);
+    });
+  });
+
+  test.describe("on a phone", () => {
+    test.use(phone);
+    test("draws as plain text, and a tap on the quote keeps its colour", async ({
+      page,
+      stack,
+    }) => {
+      await vaultWith(stack.vault, { "Blocks.md": BRACKETS });
+      await page.goto("/?note=Blocks.md");
+      await expect(drawn(page, 2)).toHaveText("see [text] here", { timeout: 15_000 });
+      await plainEverywhere(page);
+      await drawn(page, 10).getByText("done").tap();
+      await expect(page.locator(".cm-content:focus .cm-activeLine")).toHaveText("> [x] done");
+      expect(await look(page, 10, "[x]")).toEqual(await look(page, 10, " done"));
+    });
+  });
 });

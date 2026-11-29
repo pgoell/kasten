@@ -67,14 +67,14 @@ class Ruby extends WidgetType {
  */
 export function plainBrackets(doc: Text, node: SyntaxNode): Range<Decoration> | null {
   if (node.getChildren("LinkMark").length > 2 || linkAddress(node, doc) !== null) return null;
-  // A heading's colour sits on the same spans as the link's, so the CSS has to
-  // be told to give it back. Read off the tree, because a setext heading's line
-  // carries no heading class.
-  let inHeading = false;
+  // A heading's or a quote's colour sits on the same spans as the link's, so the CSS
+  // has to be told to give it back (#2049). Read off the tree, because a setext
+  // heading's line carries no heading class.
+  let name = "cm-plain-brackets";
   for (let up = node.parent; up; up = up.parent) {
-    if (/^(ATX|Setext)Heading[1-6]$/.test(up.name)) inHeading = true;
+    if (/^(ATX|Setext)Heading[1-6]$/.test(up.name)) name += " cm-plain-brackets-heading";
+    if (up.name === "Blockquote") name += " cm-plain-brackets-quote";
   }
-  const name = inHeading ? "cm-plain-brackets cm-plain-brackets-heading" : "cm-plain-brackets";
   return Decoration.mark({ class: name }).range(node.from, node.to);
 }
 

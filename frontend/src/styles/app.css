@@ -356,9 +356,9 @@ body {
 /* A `[text]` with no `(url)` is text, but the parser reads it as a link and the
    highlighter colours its spans as one (#441). Inheriting hands the colour back
    to whatever holds it, bold or italic. A heading's colour sits on those same
-   spans rather than on the line, so it is said again here. Only the
-   highlighter's spans, which never carry a `cm-` class: bold, code or a
-   wikilink inside the brackets keep their own look. Two classes deep to outrank
+   spans rather than on the line, so it is said again here, and a quote's after
+   it, as the highlighter ranks them (#2049). Only the highlighter's spans,
+   which never carry a `cm-` class: bold, code or a wikilink inside keep theirs. Two classes deep to outrank
    the highlighter's one, whichever stylesheet loads last. */
 .cm-line .cm-plain-brackets span:not([class*="cm-"]) {
   color: inherit;
@@ -367,6 +367,10 @@ body {
 
 .cm-plain-brackets-heading {
   color: var(--k-ink);
+}
+
+.cm-plain-brackets-quote {
+  color: var(--k-ink-soft);
 }
 
 /* `![[plan.pdf]]`: a box of fixed height that scrolls through the pages, the
