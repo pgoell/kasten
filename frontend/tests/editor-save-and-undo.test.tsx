@@ -315,6 +315,18 @@ describe("#2342 a reload that deletes lines and changes text below them", () => 
       "| 1 | 2 |",
     ],
     ["a line deleted that the next one starts with", "a\nab\nc\n", "ab\nc\nd", "ab"],
+    [
+      "a column added to a table, the separator with it (review round 3)",
+      "| a | b |\n| - | - |\n| 1 | 2 |\n\n| a | b | c |\n| - | - | - |\n| 1 | 2 | 3 |",
+      "| a | b | c |\n| - | - | - |\n| 1 | 2 | 9 |\n\n| a | b | c |\n| - | - | - |\n| 1 | 2 | 3 |\n\nafter",
+      "| 1 | 2 |",
+    ],
+    [
+      "two lines edited above a copy of the first (review round 3)",
+      "ab\nx\nabc\nq",
+      "abc\ny\nabc\nr",
+      "b",
+    ],
   ])(
     "keeps the cursor on its own text through %s, where a line further down matches the new text",
     (_, held, wanted, under) => {
