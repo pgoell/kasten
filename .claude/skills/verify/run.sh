@@ -38,7 +38,8 @@ while IFS= read -r line; do
 done < <(sed -n 's/^- Journey: //p' "$here"/features/*.md)
 
 escape() { sed 's/[][\.*^$+?(){}|/]/\\&/g'; }
-# --no-deps: chromium depends on the compose project, whose journeys a list or run takes whatever the filter (#2364).
+# --no-deps: the Playwright project chromium depends on the project compose, whose two harness.spec.ts
+# journeys a list or run takes whatever the file or -g filter (#2364).
 count() { { bunx playwright test "$@" --no-deps --list 2>&1 || true; } | sed -n 's/^Total: \([0-9]*\) test.*/\1/p'; }
 grep=$(printf '%s\n' "${titles[@]}" | escape | paste -sd '|')
 cd "$root/e2e"
