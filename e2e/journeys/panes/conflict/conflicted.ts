@@ -1,5 +1,5 @@
 import { readFile, rename, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type { Page } from "@playwright/test";
 import { openApp, openNote, unstamped } from "../../../harness/app.ts";
 import { expect } from "../../../harness/stack.ts";
@@ -7,13 +7,15 @@ import { expect } from "../../../harness/stack.ts";
 export const OUTSIDE = "Somebody else wrote this.\n";
 export const sign = (page: Page) => page.getByTestId("save-status");
 export const typed = (page: Page) => page.locator(".cm-content", { hasText: "typed here" });
-export const welcome = (vault: string) => readFile(join(vault, "Welcome.md"), "utf8");
+export const welcomeFile = (vault: string) => join(vault, "Welcome.md");
+export const welcome = (vault: string) => readFile(welcomeFile(vault), "utf8");
 export const focused = (page: Page) => page.locator(".cm-content:focus");
 
-/** Writes Welcome as another program would, through a rename as vaultWith does: written in place, a read can catch it empty (#2335). */
-export async function outside(vault: string, text = OUTSIDE): Promise<void> {
-  await writeFile(join(vault, ".Welcome.md.tmp"), text);
-  await rename(join(vault, ".Welcome.md.tmp"), join(vault, "Welcome.md"));
+/** Writes a note as another program would, through a hidden file and a rename as vaultWith does: written in place, a read can catch it empty (#2335). */
+export async function outside(file: string, text = OUTSIDE): Promise<void> {
+  const hidden = join(dirname(file), `.${basename(file)}.tmp`);
+  await writeFile(hidden, text);
+  await rename(hidden, file);
 }
 
 /** The save sign, the conflict diff and the bar's conflict list, each null when not drawn. */
@@ -74,7 +76,7 @@ export async function conflicted(
     await page.keyboard.type("\ntyped here");
   }
   await expect.poll(() => puts).toBeGreaterThan(0);
-  await outside(vault);
+  await outside(welcomeFile(vault));
   release();
   await expect
     .poll(async () => [await sign(page).getAttribute("aria-label"), await welcome(vault)], {

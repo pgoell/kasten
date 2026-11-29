@@ -3,7 +3,14 @@ import { join } from "node:path";
 import type { Page, Route } from "@playwright/test";
 import { leader, noteText, openApp, openNote, phone, unstamped } from "../../harness/app.ts";
 import { expect, test } from "../../harness/stack.ts";
-import { conflicted, OUTSIDE, sign, welcome } from "../panes/conflict/conflicted.ts";
+import {
+  conflicted,
+  OUTSIDE,
+  outside,
+  sign,
+  welcome,
+  welcomeFile,
+} from "../panes/conflict/conflicted.ts";
 
 const WELCOME = "/api/files/Welcome.md";
 const detail = (page: Page) => page.getByTestId("status-detail");
@@ -155,7 +162,7 @@ test("the conflict diff folds each run of unchanged lines into a count, one line
   );
   const { mine } = await conflicted(page, stack.vault);
   // A third write that differs from the kept text on one middle line alone.
-  await writeFile(join(stack.vault, "Welcome.md"), mine.replace("\nmine\n", "\ntheirs\n"));
+  await outside(welcomeFile(stack.vault), mine.replace("\nmine\n", "\ntheirs\n"));
   // Below the change, lines 2 to 12 and the two the typing added (a blank line and its own).
   await expect
     .poll(() => diffRows(page), { timeout: 15_000 })
@@ -227,7 +234,7 @@ test.describe("on a phone", () => {
     await welcomeByTap(page);
     await typeLine(page, "typed here", false);
     await expect.poll(() => puts.count).toBeGreaterThan(0);
-    await writeFile(join(vault, "Welcome.md"), OUTSIDE);
+    await outside(welcomeFile(vault));
     release();
     await expect
       .poll(() => sign(page).getAttribute("aria-label"), { timeout: 15_000 })
@@ -283,7 +290,7 @@ test.describe("on a phone", () => {
   }) => {
     await conflictByTap(page, stack.vault);
     const long = Array.from({ length: 200 }, (_, n) => `vault ${n}`).join("\n");
-    await writeFile(join(stack.vault, "Welcome.md"), `${long}\n`);
+    await outside(welcomeFile(stack.vault), `${long}\n`);
     const diff = page.getByTestId("conflict-diff");
     await expect(diff).toContainText("- vault 199", { timeout: 15_000 });
     const panel = await diff.evaluate((element) => {

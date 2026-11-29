@@ -13,6 +13,7 @@ import {
   stillHeld,
   typed,
   welcome,
+  welcomeFile,
 } from "./conflicted.ts";
 
 const THIRD = "A third writer's note.\n";
@@ -170,7 +171,7 @@ test.describe("a note changed on disk under text nobody saved", () => {
         1,
         true,
       ]);
-    await outside(stack.vault, THIRD);
+    await outside(welcomeFile(stack.vault), THIRD);
     await expect
       .poll(() => after(page, stack.vault, puts), { timeout: 15_000 })
       .toEqual([
@@ -187,7 +188,7 @@ test.describe("a note changed on disk under text nobody saved", () => {
     stack,
   }) => {
     const { mine, puts } = await conflicted(page, stack.vault);
-    await outside(stack.vault, mine);
+    await outside(welcomeFile(stack.vault), mine);
     await expect
       .poll(() => after(page, stack.vault, puts), { timeout: 15_000 })
       .toEqual([settled, mine, 1, 1, false]);
@@ -224,7 +225,7 @@ test.describe("a note changed on disk under text nobody saved", () => {
       ])
       .toEqual([...left("Saved"), 0]);
 
-    await outside(stack.vault, THIRD);
+    await outside(welcomeFile(stack.vault), THIRD);
     await page.locator(".cm-content", { hasText: "typed here" }).click();
     await expect
       .poll(() => after(page, stack.vault, puts), { timeout: 15_000 })
@@ -289,7 +290,7 @@ test.describe("a note changed on disk under text nobody saved", () => {
       .poll(async () => (await conflictBar(page)).listed)
       .toBe("Changed on disk: Welcome");
 
-    await outside(stack.vault, THIRD);
+    await outside(welcomeFile(stack.vault), THIRD);
     await expect
       .poll(() => paneTexts(page), { timeout: 15_000 })
       .toEqual([expect.stringContaining("typed here"), THIRD.trim(), expect.any(String)]);
@@ -313,7 +314,7 @@ test.describe("a note changed on disk under text nobody saved", () => {
       await page.keyboard.press("Escape");
     });
     await into(page, panes(page).filter({ has: today }).locator(".cm-content"));
-    await outside(stack.vault, THIRD);
+    await outside(welcomeFile(stack.vault), THIRD);
     await openFromTree(page, "Welcome");
     await expect
       .poll(async () => [await paneTexts(page), (await conflictBar(page)).status], {
