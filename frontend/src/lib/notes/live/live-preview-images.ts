@@ -1,6 +1,12 @@
-import { syntaxTree } from "@codemirror/language";
+import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import type { EditorState, Text } from "@codemirror/state";
-import { Decoration, type EditorView, WidgetType } from "@codemirror/view";
+import {
+  Decoration,
+  type EditorView,
+  ViewPlugin,
+  type ViewUpdate,
+  WidgetType,
+} from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
 import { linkAddress, unescaped, urlLinkAt } from "@/lib/markdown/link-reference";
 import { isAudio, soundPlayer } from "@/lib/notes/embeds/audio";
@@ -160,9 +166,102 @@ export function drawnImage(state: EditorState, node: SyntaxNode): Drawn | null {
   return { kind: "picture", source, alt };
 }
 
+/** The sources the note draws as sounds, or null while the note is not parsed through. */
+function embeddedSounds(state: EditorState): Set<string> | null {
+  const tree = ensureSyntaxTree(state, state.doc.length, 200);
+  if (tree === null) return null;
+  const sources = new Set<string>();
+  tree.iterate({
+    enter: (node) => {
+      if (node.name !== "Image") return;
+      const drawn = drawnImage(state, node.node);
+      if (drawn?.kind === "sound") sources.add(drawn.source);
+    },
+  });
+  return sources;
+}
+
+/** The editor each drawn sound belongs to, so its widget's teardown finds that editor's shelf. */
+const drawnIn = new WeakMap<HTMLElement, EditorView>();
+/** The widget that last drew each sound, so a kept one goes back to its own player first. */
+const drawnBy = new WeakMap<HTMLElement, WidgetType>();
+
+/**
+ * Played sounds whose line CodeMirror stopped drawing, kept in the editor so they play on (#2348).
+ * A media element taken out of the document pauses; one moved within it does not.
+ */
+class Shelf {
+  private readonly view: EditorView;
+  private readonly holder = document.createElement("div");
+
+  constructor(view: EditorView) {
+    this.view = view;
+    this.holder.hidden = true;
+    view.dom.append(this.holder);
+  }
+
+  /** Keeps a dropped player that was played while the note still embeds its sound, else stops it. */
+  park(audio: HTMLAudioElement): void {
+    const played = !audio.ended && (!audio.paused || audio.currentTime > 0);
+    const source = audio.getAttribute("src") ?? "";
+    if (played && embeddedSounds(this.view.state)?.has(source) !== false) {
+      this.holder.append(audio);
+      this.view.requestMeasure({ key: this, read: () => null, write: () => this.adopt() });
+    } else audio.pause();
+  }
+
+  /**
+   * Puts each kept sound into a drawn, never played player of its file.
+   * CodeMirror hands a dropped widget's element to an equal widget without asking it, so a twin may hold a fresh one.
+   */
+  private adopt(): void {
+    for (const audio of [...this.holder.children] as HTMLAudioElement[]) {
+      const src = audio.getAttribute("src");
+      const fresh = [
+        ...this.view.contentDOM.querySelectorAll<HTMLAudioElement>(".cm-sound > audio"),
+      ].find(
+        (drawn) => drawn.getAttribute("src") === src && drawn.paused && drawn.played.length === 0,
+      );
+      fresh?.replaceWith(audio);
+    }
+  }
+
+  /** The widget's own kept player, else one of its source, since a redraw of the whole note makes new widgets. */
+  take(widget: WidgetType, source: string): HTMLAudioElement | undefined {
+    const kept = [...this.holder.children] as HTMLAudioElement[];
+    return (
+      kept.find((audio) => drawnBy.get(audio) === widget) ??
+      kept.find((audio) => audio.getAttribute("src") === source)
+    );
+  }
+
+  update(update: ViewUpdate): void {
+    if (this.holder.childElementCount === 0) return;
+    this.view.requestMeasure({ key: this, read: () => null, write: () => this.adopt() });
+    if (!update.docChanged) return;
+    const sources = embeddedSounds(update.state);
+    if (sources === null) return;
+    for (const audio of [...this.holder.children] as HTMLAudioElement[]) {
+      if (!sources.has(audio.getAttribute("src") ?? "")) {
+        audio.pause();
+        audio.remove();
+      }
+    }
+  }
+
+  destroy(): void {
+    for (const audio of this.holder.children) (audio as HTMLAudioElement).pause();
+    this.holder.remove();
+  }
+}
+
+/** Holds each editor's played sounds while their lines are not drawn. */
+export const soundShelf = ViewPlugin.fromClass(Shelf);
+
 /**
  * The player an `![](word.mp3)` is drawn as, which an Anki import writes.
  * No preload: a deck note has a thousand of these, and loading each on open is a thousand requests.
+ * Two players of one file each take back their own kept sound, by widget, when the note was not redrawn whole.
  */
 class Sound extends WidgetType {
   private readonly source: string;
@@ -176,8 +275,24 @@ class Sound extends WidgetType {
     return other.source === this.source;
   }
 
-  toDOM(): HTMLElement {
-    return soundPlayer(this.source);
+  /** A frame around the player, so a kept sound can be put back in it after CodeMirror drew it. */
+  toDOM(view: EditorView): HTMLElement {
+    const frame = document.createElement("span");
+    frame.className = "cm-sound";
+    const audio = view.plugin(soundShelf)?.take(this, this.source) ?? soundPlayer(this.source);
+    frame.append(audio);
+    drawnIn.set(frame, view);
+    drawnBy.set(audio, this);
+    return frame;
+  }
+
+  /** The editor's plugins are gone before its widgets when it closes, so no shelf then stops the sound. */
+  override destroy(dom: HTMLElement): void {
+    const audio = dom.querySelector("audio");
+    if (audio === null) return;
+    const shelf = drawnIn.get(dom)?.plugin(soundShelf);
+    if (shelf) shelf.park(audio);
+    else audio.pause();
   }
 }
 

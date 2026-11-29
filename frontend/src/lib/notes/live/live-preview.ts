@@ -41,7 +41,7 @@ import {
   touchedSpans,
   Walk,
 } from "@/lib/notes/live/live-preview-hidden";
-import { drawImage, isPlayer } from "@/lib/notes/live/live-preview-images";
+import { drawImage, isPlayer, soundShelf } from "@/lib/notes/live/live-preview-images";
 import {
   drawInline,
   drawLink,
@@ -520,6 +520,7 @@ export function livePreview(): Extension {
     nudgeSelection,
     rethemes,
     videoLayer,
+    soundShelf,
     parseShownPart,
     tablePlaces,
   ];
@@ -532,5 +533,15 @@ export function livePreview(): Extension {
 export function renderedMarkdown(): Extension {
   // For the reason `livePreview` watches them: a preview may be the only view.
   watchPresses();
-  return [vimModeField, folds, live, foldClicks, rethemes, videoLayer, parseShownPart, tablePlaces];
+  return [
+    vimModeField,
+    folds,
+    live,
+    foldClicks,
+    rethemes,
+    videoLayer,
+    soundShelf,
+    parseShownPart,
+    tablePlaces,
+  ];
 }
