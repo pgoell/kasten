@@ -24,6 +24,7 @@ import {
   stubOpen,
   tapAt,
   tapCleanup,
+  tapClock,
   twice,
   VIMS,
   WHERE,
@@ -125,7 +126,8 @@ describe("a tap or a press on a wikilink follows it once", () => {
       const details = clicks(at);
 
       const point = on(cellLink(at));
-      for (let tap = 0; tap < 3; tap++) await tapAt(point);
+      const time = tapClock();
+      for (let tap = 0; tap < 3; tap++) await tapAt(point, time + tap * 0.1);
       await expect.poll(() => details.length, { message: "the clicks handled" }).toBe(3);
       await settled();
       expect(details, "the clicks' details").toEqual([1, 2, 3]);
