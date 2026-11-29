@@ -20,12 +20,16 @@ async function deleteFirst(page: Page, words: string, touch: boolean): Promise<v
   await expect(undoBar(page)).toBeVisible();
 }
 
-/** Makes the page hidden, as a phone's tab switcher or another app does; headless Chromium never goes hidden itself. */
+/**
+ * Makes the page hidden, as a phone's tab switcher or another app does; headless Chromium never goes hidden itself.
+ * Answers the queue read in the same turn, before the drain can send and empty it.
+ */
 const hide = (page: Page) =>
   page.evaluate(() => {
     Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
     Object.defineProperty(document, "hidden", { value: true, configurable: true });
     document.dispatchEvent(new Event("visibilitychange"));
+    return localStorage.getItem("kasten.lists.queue");
   });
 
 for (const touch of [true, false]) {
@@ -92,9 +96,8 @@ test.describe("on a phone, leaving the page", () => {
     await openLists(page, stack.vault, "- [ ] Milch\n- [ ] Brot\n");
     await deleteFirst(page, "Milch", true);
 
-    await hide(page);
     // Into the queue at once, before any pagehide, and the bar goes with it.
-    expect(await queued(page)).toContain('"kind":"delete"');
+    expect(await hide(page)).toContain('"kind":"delete"');
     await expect(undoBar(page)).toBeHidden();
     await expect.poll(() => listLines(stack.vault)).toEqual(["- [ ] Brot"]);
   });
