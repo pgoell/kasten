@@ -5,15 +5,19 @@ sets it on old ones once, at startup. It is not a `PUT` over every note, since a
 rewrites `modified` and every note would come out dated today.
 """
 
+from asyncio import gather
+from functools import partial
 from pathlib import Path
 
 from kasten_backend.change import vault_change, vault_write
 from kasten_backend.config import DEFAULTS, get_settings
 from kasten_backend.frontmatter import reserved, with_type
 from kasten_backend.guide import placed, write_missing
-from kasten_backend.vault import list_markdown_files, write_note
+from kasten_backend.vault import list_markdown_files, read_settled, write_note
 
 BACKFILL_LABEL = "type backfill"
+
+_text = partial(Path.read_text, encoding="utf-8")
 """What the pass calls its jj change, in the slot a note's path usually fills."""
 
 READER = "reading-this-vault.md"
@@ -61,20 +65,20 @@ async def backfill(root: Path) -> list[str]:
     # The scan and the writes under one lock, so a note another writer touches
     # between the two is not rewritten from the copy this pass read.
     async with vault_write():
-        pending = []
-        for relative in list_markdown_files(root):
-            if reserved(relative):
-                continue
-
-            note = root / relative
-            # `write_note` puts back the CRLF that `read_text` takes out, so a
-            # note written on Windows keeps its line endings.
-            held = note.read_text(encoding="utf-8")
-            typed = with_type(held)
-            if typed == held:
-                continue
-
-            pending.append((note, typed, relative))
+        notes = [relative for relative in list_markdown_files(root) if not reserved(relative)]
+        # `write_note` puts back the CRLF that `read_text` takes out, so a
+        # note written on Windows keeps its line endings.
+        held: dict[str, str | None] = {n: (root / n).read_text(encoding="utf-8") for n in notes}
+        # An empty note may be one an outside writer just truncated: wait for its text,
+        # for all of them at once, so startup waits a second at most (#2358).
+        empty = [relative for relative, text in held.items() if not text]
+        settled = await gather(*(read_settled(root / relative, _text) for relative in empty))
+        held.update(zip(empty, settled, strict=True))
+        pending = [
+            (root / relative, typed, relative)
+            for relative, text in held.items()
+            if text is not None and (typed := with_type(text)) != text
+        ]
 
         if not pending:
             return []

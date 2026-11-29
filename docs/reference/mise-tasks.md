@@ -94,7 +94,8 @@ The thresholds are assertions in the test files instead. See
 It takes the vault as a path so the one command reaches any vault, `../vault` by
 default because the task sets its own directory to `backend/`. It writes the one
 field and nothing else, prints a line per note it changed, and changes nothing on
-a second run. See
+a second run. An empty note written in the last second may be one an editor just
+truncated, so the pass waits up to a second for its text first (#2358). See
 [OKF in the vault](/explanation/okf-in-the-vault.md#the-pass-over-the-notes-already-there).
 
 `index:backfill` gives every folder below the vault root that has no `index.md`
