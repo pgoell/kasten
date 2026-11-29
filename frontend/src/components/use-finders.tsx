@@ -5,7 +5,6 @@ import { NoteFinder } from "@/components/finder/note-finder";
 import { useReadingBook } from "@/components/finder/use-reading-book";
 import { NoteSearch } from "@/components/note/note-search";
 import type { PaneMoves } from "@/components/use-pane-moves";
-import { fetchFiles } from "@/lib/core/api";
 import { outgoingLinks } from "@/lib/notes/links/wikilink";
 import type { NoteOpening } from "@/lib/notes/note/use-note-opening";
 import { openBookInFocused } from "@/lib/panes/layout/pane-contents";
@@ -15,12 +14,14 @@ import { visible } from "@/lib/search/archive";
 import { openTodo } from "@/lib/todo/todo-api";
 import type { TreeCommands } from "@/lib/ui/keys/key-bindings";
 import { fileKind } from "@/lib/vault/file-kind";
-import type { Listings } from "@/lib/vault/use-listings";
+import { type Listings, notePaths } from "@/lib/vault/use-listings";
 
 export type Finders = ReturnType<typeof useFinders>;
 
 /** What a list prop gets while its query loads, for the reason the route's copy gives. */
 const LOADING: string[] = [];
+
+const NOTES_UNREAD = "The list of notes could not be read";
 
 /** The vault lookups (notes, links, books, search, todos), the panels that open hits, and the reading book. */
 export function useFinders({
@@ -108,22 +109,25 @@ export function useFinders({
       findMeaning: () => setMeaningOpen(true),
       // Needs an open note: an empty pane has nothing to ask about.
       showBacklinks: () => setBacklinksOf(panePath),
-      // Saves first so the list holds the typed link. A failed save still opens
-      // the panel, and never overwrites a note changed on disk.
+      // Saves first so the list holds the typed link. A failed save still opens the panel and
+      // never overwrites a note changed on disk; a failed listing says so and opens none.
       showLinksOut: async () => {
         if (panePath === undefined) return;
         await saveFirst();
-        // From the cache at the press, waiting if it is still out: a key can beat the listing's render (#2035).
-        const notes = await queryClient
-          .ensureQueryData({ queryKey: ["files"], queryFn: fetchFiles })
-          .catch(() => undefined);
-        // A failed listing opens nothing, never a false "links nowhere".
-        if (notes === undefined) return;
+        let notes: string[];
+        try {
+          // Read at the press, not the render: a key can beat the listing's render (#2035).
+          notes = await notePaths(queryClient);
+        } catch (error: unknown) {
+          if (!(error instanceof Error)) throw error;
+          setNotice(NOTES_UNREAD);
+          return;
+        }
         const text = queryClient.getQueryData<string>(["note", panePath]) ?? "";
         setLinksOut(outgoingLinks(text, notes));
       },
     }),
-    [panePath, saveFirst, queryClient, openReadingBook],
+    [panePath, saveFirst, queryClient, openReadingBook, setNotice],
   );
 
   const element = (

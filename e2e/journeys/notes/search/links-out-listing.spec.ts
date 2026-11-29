@@ -39,7 +39,7 @@ test("Space g o pressed while the notes listing loads lists the note's links onc
   await listsTheLinks(page);
 });
 
-test("Space g o pressed while the notes listing fails opens no panel and throws nothing", async ({
+test("Space g o pressed while the notes listing fails says so, opens no panel and throws nothing", async ({
   page,
   stack,
 }) => {
@@ -53,6 +53,7 @@ test("Space g o pressed while the notes listing fails opens no panel and throws 
   await failed;
   // The files query takes no retry, so one task on the press's wait has ended.
   await page.evaluate(() => new Promise((done) => setTimeout(done)));
+  await expect(page.getByText("The list of notes could not be read")).toBeVisible();
   await expect(panel(page)).toHaveCount(0);
   expect(errors).toEqual([]);
 });
