@@ -224,14 +224,23 @@ describe("a table's sideways place", () => {
       .toBe(150);
   });
 
-  it.each([
-    ["drawn", "off", 1440],
-    ["drawn", "on", 390],
-    ["saved", "off", 1440],
-    ["saved", "on", 390],
-  ] as const)(
-    "#2341 a reload deleting the table above, with the same header, leaves the next at its own place: %s, vim %s, at %i",
-    async (kind, vim, width) => {
+  /** What else the reload changes, below the deleted table (#2342). */
+  const BELOW = {
+    "nothing more": (text: string) => text,
+    "a line appended": (text: string) => `${text}\n\nafter`,
+    "the last row edited": (text: string) => text.replace(/ \|$/, "x |"),
+  };
+
+  it.each(
+    Object.keys(BELOW).flatMap((below) =>
+      (["drawn", "saved"] as const).flatMap((kind) => [
+        [kind, "off", 1440, below],
+        [kind, "on", 390, below],
+      ]),
+    ) as [string, "off" | "on", number, keyof typeof BELOW][],
+  )(
+    "#2341 #2342 a reload deleting the table above, with the same header, leaves the next at its own place: %s, vim %s, at %i, %s",
+    async (kind, vim, width, below) => {
       await page.viewport(width, 900);
       const doc = `${wideNote(3)}\n\n${wideNote(4).replace("before\n\n", "")}`;
       const host = mountApp(doc, 600, { vim });
@@ -258,12 +267,30 @@ describe("a table's sideways place", () => {
         }
       }
       // The first table and the blank line under it gone from the vault, as sed in the shell would.
-      act(() => takeVaultText(at, doc.slice(0, from) + doc.slice(to)));
+      act(() => takeVaultText(at, BELOW[below](doc.slice(0, from) + doc.slice(to))));
       // In and out of the table, so it opens from its saved place, not a widget kept on the page.
       for (const anchor of [from + 2, 0]) at.dispatch({ selection: { anchor } });
       await expect.poll(() => blocks().map((scroller) => scroller.scrollLeft)).toEqual([60]);
     },
   );
+
+  it("#2342 of two identical tables, the one a reload leaves opens at the first's place", async () => {
+    const table = wideNote(3).replace("before\n\n", "");
+    const doc = `before\n\n${table}\n\n${table}`;
+    const { at, host } = await drawn(doc);
+    const blocks = () => [...host.querySelectorAll(".cm-table-block")].map(scrollerOf);
+    await expect
+      .poll(() => host.querySelectorAll(".cm-table-block[data-shadow-right]").length)
+      .toBe(2);
+    const [first, second] = blocks() as [HTMLElement, HTMLElement];
+    first.scrollLeft = 150;
+    second.scrollLeft = 60;
+    await expect.poll(() => [first.scrollLeft, second.scrollLeft]).toEqual([150, 60]);
+    // Either copy deleted, with a line appended, gives this text: it cannot tell which went.
+    act(() => takeVaultText(at, `before\n\n${table}\n\nafter`));
+    for (const anchor of [doc.indexOf("| column 0") + 2, 0]) at.dispatch({ selection: { anchor } });
+    await expect.poll(() => blocks().map((scroller) => scroller.scrollLeft)).toEqual([150]);
+  });
 
   it("#2341 a reload deleting the second table leaves the first at its own place", async () => {
     const doc = `${wideNote(3)}\n\n${wideNote(4).replace("before\n\n", "")}`;

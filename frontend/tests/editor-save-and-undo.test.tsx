@@ -1,5 +1,5 @@
 import { isolateHistory, redo, undo } from "@codemirror/commands";
-import { Transaction } from "@codemirror/state";
+import { ChangeSet, MapMode, Transaction } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import { act, fireEvent, render } from "@testing-library/react";
 import { Editor } from "@/components/editor";
@@ -265,6 +265,65 @@ describe("#2341 a reload deleting a table above one with the same head", () => {
       { from: first - 1, to: second - 1 },
       wanted,
     ]);
+  });
+});
+
+describe("#2342 a reload that deletes lines and changes text below them", () => {
+  const table = "| a | b |\n| - | - |\n| 1 | 2 |";
+  const doc = `top\n\n${table}\n\n${table}\n| 3 | 4 |`;
+  const second = doc.lastIndexOf("| a");
+  const reloaded = `top\n\n${doc.slice(second)}\n\nafter`;
+
+  it("sends the deleted lines apart, so the second table's start and the cursor in it stay", () => {
+    const { container } = render(<Editor initialDoc={doc} preview={false} />);
+    const view = viewIn(container);
+    act(() => view.dispatch({ selection: { anchor: doc.indexOf("3 |") } }));
+    const dispatch = vi.spyOn(view, "dispatch");
+    act(() => takeVaultText(view, reloaded));
+    const [[{ changes }]] = dispatch.mock.calls as unknown as [[{ changes: never }]];
+    const set = ChangeSet.of(changes, doc.length);
+    expect(view.state.doc.toString()).toBe(reloaded);
+    expect([5, second].map((at) => set.mapPos(at, 1, MapMode.TrackAfter))).toEqual([null, 5]);
+    const head = view.state.selection.main.head;
+    expect(view.state.doc.sliceString(head, head + 3)).toBe("3 |");
+  });
+
+  it("sends inserted lines apart, so the old table's start moves past the new one", () => {
+    const { container } = render(<Editor initialDoc={reloaded} preview={false} />);
+    const view = viewIn(container);
+    const dispatch = vi.spyOn(view, "dispatch");
+    const wanted = `${doc}\n\nafter\n`;
+    act(() => takeVaultText(view, wanted));
+    const [[{ changes }]] = dispatch.mock.calls as unknown as [[{ changes: never }]];
+    expect(view.state.doc.toString()).toBe(wanted);
+    expect(ChangeSet.of(changes, reloaded.length).mapPos(5, 1, MapMode.TrackAfter)).toBe(second);
+  });
+
+  it("leaves u to take back only what was typed", () => {
+    const { container } = render(<Editor initialDoc={doc} preview={false} />);
+    const view = viewIn(container);
+    typeAt(view, 0, "q");
+    act(() => takeVaultText(view, `q${reloaded}`));
+    act(() => undo(view));
+    expect(view.state.doc.toString()).toBe(reloaded);
+  });
+
+  it("puts in the vault's text exactly, whatever the two texts", () => {
+    const lines = ["", "a", "| a | b |", "| - | - |", "| 1 | 2 |", "| 1 | 3 |", "ab"];
+    let seed = 7;
+    const pick = () => {
+      seed = (seed * 48271) % 2147483647;
+      return seed;
+    };
+    const text = () =>
+      Array.from({ length: pick() % 14 }, () => lines[pick() % lines.length]).join("\n");
+    const { container } = render(<Editor initialDoc="" preview={false} />);
+    const view = viewIn(container);
+    for (let run = 0; run < 2000; run++) {
+      const wanted = text();
+      act(() => takeVaultText(view, wanted));
+      expect(view.state.doc.toString()).toBe(wanted);
+    }
   });
 });
 

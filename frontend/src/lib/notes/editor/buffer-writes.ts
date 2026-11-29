@@ -8,40 +8,110 @@ import { setWatched } from "@/lib/panes/video/video";
  */
 export const fromVault = Annotation.define<boolean>();
 
+type Change = { from: number; to: number; insert?: string };
+
+/** Each split scans the rest again, so a note rewritten whole stops splitting here. */
+const SPLITS = 8;
+
 /**
- * The one span where `wanted` differs from `held`, so the cursor and undo keep their place.
- * An insertion or deletion that fits at several places goes at a line start: a frontmatter block
- * put in at offset 1 of a line starting `-` splits the undo of an edit to that line (#2098), and a
- * table deleted above one with the same head would leave its start, and scroll place, to it (#2341).
+ * The changes from `held` to `wanted`, each as small as it can be, so the cursor and undo keep their place.
+ * An insertion or deletion that fits at several places goes at a line start: a frontmatter block put in
+ * at offset 1 of a line starting `-` splits the undo of an edit to that line (#2098), and a table deleted
+ * above one with the same head would leave it its start, and scroll place (#2341, #2342).
  */
 function smallestChange(held: string, wanted: string): ChangeSpec | null {
-  let from = 0;
-  while (from < held.length && from < wanted.length && held[from] === wanted[from]) from += 1;
+  const out: Change[] = [];
+  spans(held, wanted, 0, 0, out);
+  return out.length === 0 ? null : out.length === 1 ? (out[0] as Change) : out;
+}
 
+/** Adds to `out` the changes from held[floor..] to wanted[at..], what comes before both being equal. */
+function spans(held: string, wanted: string, floor: number, at: number, out: Change[]): void {
+  let from = floor;
+  while (from < held.length && at < wanted.length && held[from] === wanted[at]) {
+    from += 1;
+    at += 1;
+  }
   // The tail stops at `from`, so it cannot match text the head already took.
   let to = held.length;
   let insertTo = wanted.length;
-  while (to > from && insertTo > from && held[to - 1] === wanted[insertTo - 1]) {
+  while (to > from && insertTo > at && held[to - 1] === wanted[insertTo - 1]) {
     to -= 1;
     insertTo -= 1;
   }
-  if (from === to && from === insertTo) return null;
-
-  const moved =
-    from === to ? wanted.slice(from, insertTo) : from === insertTo ? held.slice(from, to) : "";
-  const line = moved === "" ? -1 : lineStart(held, moved, from);
-  if (line < 0) return { from, to, insert: wanted.slice(from, insertTo) };
-  if (from === insertTo) return { from: line, to: line + to - from };
-  return { from: line, insert: wanted.slice(line, insertTo - (from - line)) };
+  if (from === to && at === insertTo) return;
+  const shift = at - from;
+  const insert = wanted.slice(at, insertTo);
+  if (from === to || at === insertTo) {
+    out.push(slid(held, wanted, { from, to, insert }, shift, floor));
+    return;
+  }
+  if (out.length >= SPLITS) {
+    out.push({ from, to, insert });
+    return;
+  }
+  // The differing line found again further down one side: the whole lines above it there go apart.
+  // `lastIndexOf` reads a start of -1 as 0, which would put the line past `from`.
+  const line = from === 0 ? 0 : Math.max(floor, held.lastIndexOf("\n", from - 1) + 1);
+  const [cut, cutShares] = again(held, line, to, wanted, line + shift);
+  const [put, putShares] = again(wanted, line + shift, insertTo, held, line);
+  if (cut > line && (put === line + shift || cutShares >= putShares)) {
+    out.push(slid(held, wanted, { from: line, to: cut }, shift, floor));
+    spans(held, wanted, cut, line + shift, out);
+    return;
+  }
+  if (put > line + shift) {
+    const lines = wanted.slice(line + shift, put);
+    out.push(slid(held, wanted, { from: line, to: line, insert: lines }, shift, floor));
+    spans(held, wanted, line, put, out);
+    return;
+  }
+  out.push({ from, to, insert });
 }
 
-/** The first line start that `text`, put in or taken out at `at`, can slide left to, or -1. */
-function lineStart(held: string, text: string, at: number): number {
+/** A pure insertion or deletion moved to the first line start it can slide left to, not past `floor`. */
+function slid(held: string, wanted: string, change: Change, shift: number, floor: number): Change {
+  const { from, to, insert = "" } = change;
+  const line = lineStart(held, from === to ? insert : held.slice(from, to), from, floor);
+  if (line < 0) return change;
+  if (from !== to) return { from: line, to: line + to - from };
+  return { from: line, to: line, insert: wanted.slice(line + shift, line + shift + insert.length) };
+}
+
+/**
+ * The first line start in text[start..end] whose line shares the most with other's line at `at`, and
+ * how much, or `start` where none shares more than text's line at `start`.
+ */
+function again(
+  text: string,
+  start: number,
+  end: number,
+  other: string,
+  at: number,
+): [number, number] {
+  const stop = other.indexOf("\n", at);
+  const reach = (stop < 0 ? other.length : stop + 1) - at;
+  const shared = (p: number) => {
+    let n = 0;
+    while (n < reach && p + n < text.length && text[p + n] === other[at + n]) n += 1;
+    return n;
+  };
+  let best = start;
+  let most = shared(start);
+  for (let p = text.indexOf("\n", start) + 1; p > 0 && p <= end; p = text.indexOf("\n", p) + 1) {
+    const n = shared(p);
+    if (n > most) [best, most] = [p, n];
+  }
+  return [best, most];
+}
+
+/** The first line start that `text`, put in or taken out at `at`, can slide left to, not past `floor`, or -1. */
+function lineStart(held: string, text: string, at: number, floor: number): number {
   let line = at === 0 || held[at - 1] === "\n" ? at : -1;
   // Each step left trades the text's last character for the one before it.
   for (
     let p = at;
-    p > 0 && held[p - 1] === text[text.length - 1 - ((at - p) % text.length)];
+    p > floor && held[p - 1] === text[text.length - 1 - ((at - p) % text.length)];
     p -= 1
   ) {
     if (p === 1 || held[p - 2] === "\n") line = p - 1;
