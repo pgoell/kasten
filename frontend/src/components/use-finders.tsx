@@ -14,12 +14,14 @@ import { visible } from "@/lib/search/archive";
 import { openTodo } from "@/lib/todo/todo-api";
 import type { TreeCommands } from "@/lib/ui/keys/key-bindings";
 import { fileKind } from "@/lib/vault/file-kind";
-import type { Listings } from "@/lib/vault/use-listings";
+import { type Listings, notePaths } from "@/lib/vault/use-listings";
 
 export type Finders = ReturnType<typeof useFinders>;
 
 /** What a list prop gets while its query loads, for the reason the route's copy gives. */
 const LOADING: string[] = [];
+
+const NOTES_UNREAD = "The list of notes could not be read";
 
 /** The vault lookups (notes, links, books, search, todos), the panels that open hits, and the reading book. */
 export function useFinders({
@@ -107,16 +109,26 @@ export function useFinders({
       findMeaning: () => setMeaningOpen(true),
       // Needs an open note: an empty pane has nothing to ask about.
       showBacklinks: () => setBacklinksOf(panePath),
-      // Saves first so the list holds the typed link. A failed save still opens
-      // the panel, and never overwrites a note changed on disk.
+      // Saves first so the list holds the typed link. A failed save still opens the panel and
+      // never overwrites a note changed on disk; a failed listing says so and opens none.
       showLinksOut: async () => {
         if (panePath === undefined) return;
+        setNotice(undefined);
         await saveFirst();
+        let notes: string[];
+        try {
+          // Read at the press, not the render: a key can beat the listing's render (#2035).
+          notes = await notePaths(queryClient);
+        } catch (error: unknown) {
+          if (!(error instanceof Error)) throw error;
+          setNotice(NOTES_UNREAD);
+          return;
+        }
         const text = queryClient.getQueryData<string>(["note", panePath]) ?? "";
-        setLinksOut(outgoingLinks(text, data ?? []));
+        setLinksOut(outgoingLinks(text, notes));
       },
     }),
-    [panePath, saveFirst, queryClient, data, openReadingBook],
+    [panePath, saveFirst, queryClient, openReadingBook, setNotice],
   );
 
   const element = (

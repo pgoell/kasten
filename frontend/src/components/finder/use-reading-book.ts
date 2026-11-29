@@ -1,12 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type Dispatch, type SetStateAction, useCallback } from "react";
 import type { PaneMoves } from "@/components/use-pane-moves";
-import { fetchAssets, fetchFiles, fetchNote, NoteMissing } from "@/lib/core/api";
+import { fetchAssets, fetchNote, NoteMissing } from "@/lib/core/api";
 import { READING_NOTE } from "@/lib/core/layout";
 import { noteName } from "@/lib/notes/links/note-path";
 import { splitTarget, wikiLinkPath, wikiLinkTargets } from "@/lib/notes/links/wikilink";
 import { openBookInFocused } from "@/lib/panes/layout/pane-contents";
 import { atPane } from "@/lib/panes/layout/panes";
+import { notePaths } from "@/lib/vault/use-listings";
 
 /**
  * Opens the book `READING_NOTE` links. The note is read fresh on each press: it is
@@ -39,7 +40,7 @@ export function useReadingBook({
     try {
       [text, paths, books] = await Promise.all([
         fetchNote(READING_NOTE),
-        queryClient.ensureQueryData({ queryKey: ["files"], queryFn: fetchFiles }),
+        notePaths(queryClient),
         queryClient.ensureQueryData({ queryKey: ["assets"], queryFn: fetchAssets }),
       ]);
     } catch (error: unknown) {

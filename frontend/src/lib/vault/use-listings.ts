@@ -86,6 +86,10 @@ export function linkPaths(queryClient: QueryClient): LinkPaths | Promise<LinkPat
   ]).then(([files, html, assets]) => ({ files, html, assets }));
 }
 
+/** The notes listing from the cache, or once it lands: one key, so a press waits on the route's own read. */
+export const notePaths = (queryClient: QueryClient): Promise<string[]> =>
+  queryClient.ensureQueryData(FILES);
+
 /** Every listing the route draws from, with the archive filter applied, and the toggle for it. */
 export function useListings() {
   const { data } = useQuery(FILES);
