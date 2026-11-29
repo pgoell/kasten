@@ -212,8 +212,10 @@ def _read(root: Path, note: Path) -> NoteRead:
     Not `vault.read_note`, which turns CRLF into LF: `sha` would no longer match
     `content`, and a round trip would rewrite every line of a CRLF note.
     """
-    raw = note.read_bytes()
+    return _answer(root, note, note.read_bytes())
 
+
+def _answer(root: Path, note: Path, raw: bytes) -> NoteRead:
     return NoteRead(path=relative_path(root, note), content=raw.decode("utf-8"), sha=digest(raw))
 
 
@@ -230,11 +232,7 @@ async def read_note(settings: Settings, path: str) -> NoteRead | None:
 
     try:
         raw = await read_settled(note, Path.read_bytes)
-        if raw is None:
-            return None
-        return NoteRead(
-            path=relative_path(settings.vault_path, note), content=raw.decode(), sha=digest(raw)
-        )
+        return None if raw is None else _answer(settings.vault_path, note, raw)
     except OSError, UnicodeDecodeError:
         return None
 
