@@ -3,9 +3,11 @@
 Everything goes straight to the filesystem: Postgres answers none of these questions.
 """
 
+import asyncio
 import os
 import re
 import stat
+import time
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 if TYPE_CHECKING:
@@ -478,24 +480,29 @@ def read_note(root: Path, relative: str) -> str | None:
     return path.read_text(encoding="utf-8")
 
 
-def move_asset_beside(source: Path, target: Path) -> None:
-    """Carry the books beside a note to wherever the note just went.
+SETTLE_S = 1.0
+"""How long a note found empty just after a write waits for its text (#2353)."""
 
-    The pairing is a convention, not a record, so a note moved without its book loses it.
-    A book already at the target is left alone, since nothing here overwrites a book.
+POLL_S = 0.05
+"""How often a settling note is read again."""
+
+
+async def read_settled[T: (str, bytes)](path: Path, read: Callable[[Path], T]) -> T | None:
+    """`read(path)`, again while empty and written under `SETTLE_S` ago: editors truncate first.
+
+    None once the note is gone. A future mtime cannot hold the wait past `SETTLE_S`.
     """
-    for book, landing in books_beside(source, target):
-        book.rename(landing)
-
-
-def books_beside(source: Path, target: Path) -> list[tuple[Path, Path]]:
-    """Each book beside the note at `source` that a move to `target` carries, and where it lands.
-
-    The link rewrite asks before the move and `move_asset_beside` after it, and the two must
-    agree on which books travel.
-    """
-    pairs = ((source.with_suffix(suffix), target.with_suffix(suffix)) for suffix in BOOK_SUFFIXES)
-    return [(book, landing) for book, landing in pairs if book.is_file() and not landing.exists()]
+    deadline = time.monotonic() + SETTLE_S
+    while True:
+        try:
+            content = await asyncio.to_thread(read, path)
+            # Read, then stat: a stat first misses a truncate between the two (#2354).
+            age = time.time() - (await asyncio.to_thread(path.stat)).st_mtime
+        except FileNotFoundError:
+            return None
+        if content or age >= SETTLE_S or time.monotonic() >= deadline:
+            return content
+        await asyncio.sleep(POLL_S)
 
 
 def landing(path: Path, content: str) -> str:

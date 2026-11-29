@@ -14,7 +14,7 @@ from kasten_backend.config import Settings, get_settings
 from kasten_backend.folders import prune_empty_folders, rename_folder, rename_note
 from kasten_backend.frontmatter import reserved, stamp
 from kasten_backend.indexes import carries, drop_entries, rehome_entry
-from kasten_backend.links import plan_move, relink_move
+from kasten_backend.links import move_asset_beside, plan_move, relink_move
 from kasten_backend.routes.notes import Note
 from kasten_backend.todos import Writes, follow_move
 from kasten_backend.trash import (
@@ -25,7 +25,6 @@ from kasten_backend.trash import (
     restore,
 )
 from kasten_backend.vault import (
-    move_asset_beside,
     relative_path,
     resolve_folder,
     resolve_folder_path,

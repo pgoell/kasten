@@ -30,6 +30,7 @@ from kasten_backend.search import search_vault
 from kasten_backend.vault import (
     landing,
     list_markdown_files,
+    read_settled,
     relative_path,
     resolve_folder,
     resolve_note,
@@ -211,8 +212,10 @@ def _read(root: Path, note: Path) -> NoteRead:
     Not `vault.read_note`, which turns CRLF into LF: `sha` would no longer match
     `content`, and a round trip would rewrite every line of a CRLF note.
     """
-    raw = note.read_bytes()
+    return _answer(root, note, note.read_bytes())
 
+
+def _answer(root: Path, note: Path, raw: bytes) -> NoteRead:
     return NoteRead(path=relative_path(root, note), content=raw.decode("utf-8"), sha=digest(raw))
 
 
@@ -228,7 +231,8 @@ async def read_note(settings: Settings, path: str) -> NoteRead | None:
         return None
 
     try:
-        return _read(settings.vault_path, note)
+        raw = await read_settled(note, Path.read_bytes)
+        return None if raw is None else _answer(settings.vault_path, note, raw)
     except OSError, UnicodeDecodeError:
         return None
 

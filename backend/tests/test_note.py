@@ -2,15 +2,18 @@ import asyncio
 import hashlib
 import os
 import re
+import threading
 import time
-from typing import TYPE_CHECKING
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from kasten_backend.routes import notes
+from backend.tests.test_mcp import ENDPOINT, RPC, call, payload
+from kasten_backend import vault as vault_module
 
 if TYPE_CHECKING:
-    from pathlib import Path
+    from collections.abc import Callable
 
     from httpx import AsyncClient
 
@@ -207,75 +210,162 @@ async def test_1572_a_block_of_mixed_line_ends_keeps_the_next_base(
     assert (vault / "a.md").read_bytes().endswith(b"body 1\rmore\n")
 
 
-# An outside writer truncates a note, then writes it: a read between the two waits (#2353).
+# An outside writer truncates a note, then writes it: a read between the two waits for the text,
+# whether it is the editor's, the agent's REST twin or its MCP tool (#2353, #2354).
+
+READS = ["files", "agent", "mcp"]
 
 
+async def read(
+    client: AsyncClient, how: str, path: str, bearer: dict[str, str]
+) -> tuple[str | None, str | None]:
+    """The content and sha one read of `path` answers, (None, None) for no such note."""
+    if how == "files":
+        response = await client.get(f"/api/files/{path}")
+        return (response.json()["content"], None) if response.status_code == 200 else (None, None)
+    if how == "agent":
+        response = await client.get(f"/agent/notes/{path}", headers=bearer)
+        found = response.json() if response.status_code == 200 else {}
+    else:
+        response = await client.post(
+            ENDPOINT, json=call("read_note", {"path": path}), headers={**bearer, **RPC}
+        )
+        found = payload(response.text)["result"].get("structuredContent") or {}
+    return found.get("content"), found.get("sha")
+
+
+def digest(content: str) -> str:
+    return hashlib.sha256(content.encode()).hexdigest()
+
+
+async def write_later(note: Path, text: str, after: float) -> None:
+    await asyncio.sleep(after)
+    await asyncio.to_thread(note.write_text, text)
+
+
+@pytest.mark.parametrize("how", READS)
 async def test_a_note_read_while_truncated_answers_with_the_text_written_after(
-    client: AsyncClient, vault: Path
+    client: AsyncClient, agent_vault: Path, bearer: dict[str, str], how: str
 ) -> None:
-    note = vault / "outside.md"
+    note = agent_vault / "outside.md"
     note.write_text("")
 
-    async def write_later() -> None:
-        await asyncio.sleep(0.3)
-        note.write_text("# The outside text\n")
-
     started = time.monotonic()
-    response, _ = await asyncio.gather(client.get("/api/files/outside.md"), write_later())
+    (content, sha), _ = await asyncio.gather(
+        read(client, how, "outside.md", bearer), write_later(note, "# The outside text\n", 0.3)
+    )
 
-    assert response.json()["content"] == "# The outside text\n"
-    assert time.monotonic() - started < notes.SETTLE_S
+    assert content == "# The outside text\n"
+    assert sha in {None, digest(content)}
+    assert time.monotonic() - started < vault_module.SETTLE_S
 
 
+@pytest.mark.parametrize("how", READS)
+async def test_a_truncate_between_the_read_and_its_stat_still_waits(
+    client: AsyncClient,
+    agent_vault: Path,
+    bearer: dict[str, str],
+    how: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The truncate lands after the read looked at an old mtime, and before it reads the text.
+    note = agent_vault / "old.md"
+    note.write_text("# Before\n")
+    os.utime(note, (time.time() - 60, time.time() - 60))
+    cut: list[bool] = []
+
+    def truncated_first(read_it: Callable[..., Any]) -> Callable[..., Any]:
+        def first_cut(self: Path, *args: object, **kwargs: object) -> Any:
+            if self == note and not cut:
+                cut.append(True)
+                note.write_text("")
+                threading.Timer(0.3, note.write_text, ["# The outside text\n"]).start()
+            return read_it(self, *args, **kwargs)
+
+        return first_cut
+
+    monkeypatch.setattr(Path, "read_text", truncated_first(Path.read_text))
+    monkeypatch.setattr(Path, "read_bytes", truncated_first(Path.read_bytes))
+
+    content, sha = await read(client, how, "old.md", bearer)
+
+    assert content == "# The outside text\n"
+    assert sha in {None, digest(content)}
+
+
+@pytest.mark.parametrize("how", READS)
 async def test_a_note_that_stays_empty_answers_empty_once_it_settles(
-    client: AsyncClient, vault: Path
+    client: AsyncClient, agent_vault: Path, bearer: dict[str, str], how: str
 ) -> None:
-    (vault / "cleared.md").write_text("")
+    (agent_vault / "cleared.md").write_text("")
 
     started = time.monotonic()
-    response = await client.get("/api/files/cleared.md")
+    content, sha = await read(client, how, "cleared.md", bearer)
 
-    assert response.json()["content"] == ""
-    assert time.monotonic() - started >= notes.SETTLE_S - 0.1
+    assert content == ""
+    assert sha in {None, digest("")}
+    assert time.monotonic() - started >= vault_module.SETTLE_S - 0.1
 
 
+@pytest.mark.parametrize("how", READS)
 async def test_an_empty_note_written_long_ago_answers_at_once(
-    client: AsyncClient, vault: Path
+    client: AsyncClient, agent_vault: Path, bearer: dict[str, str], how: str
 ) -> None:
-    note = vault / "empty.md"
+    note = agent_vault / "empty.md"
     note.write_text("")
     os.utime(note, (time.time() - 60, time.time() - 60))
 
     started = time.monotonic()
-    response = await client.get("/api/files/empty.md")
+    content, _ = await read(client, how, "empty.md", bearer)
 
-    assert response.json()["content"] == ""
-    assert time.monotonic() - started < notes.POLL_S * 4
+    assert content == ""
+    assert time.monotonic() - started < vault_module.POLL_S * 4
 
 
-async def test_a_note_deleted_while_it_settles_is_a_404(client: AsyncClient, vault: Path) -> None:
-    note = vault / "going.md"
+@pytest.mark.parametrize("how", READS)
+async def test_a_note_deleted_while_it_settles_reads_as_absent(
+    client: AsyncClient, agent_vault: Path, bearer: dict[str, str], how: str
+) -> None:
+    note = agent_vault / "going.md"
     note.write_text("")
 
     async def delete_later() -> None:
         await asyncio.sleep(0.2)
         note.unlink()
 
-    response, _ = await asyncio.gather(client.get("/api/files/going.md"), delete_later())
+    (content, sha), _ = await asyncio.gather(read(client, how, "going.md", bearer), delete_later())
 
-    assert response.status_code == 404
+    assert (content, sha) == (None, None)
 
 
+@pytest.mark.parametrize("how", READS)
 async def test_an_empty_note_with_a_future_mtime_answers_within_the_settle(
-    client: AsyncClient, vault: Path
+    client: AsyncClient, agent_vault: Path, bearer: dict[str, str], how: str
 ) -> None:
     # Sync tools and rsync -t copy a fast clock's mtime; the wait must not follow it.
-    note = vault / "ahead.md"
+    note = agent_vault / "ahead.md"
     note.write_text("")
     os.utime(note, (time.time() + 3600, time.time() + 3600))
 
     started = time.monotonic()
-    response = await asyncio.wait_for(client.get("/api/files/ahead.md"), timeout=5)
+    content, _ = await asyncio.wait_for(read(client, how, "ahead.md", bearer), timeout=5)
 
-    assert response.json()["content"] == ""
-    assert time.monotonic() - started < notes.SETTLE_S + 0.5
+    assert content == ""
+    assert time.monotonic() - started < vault_module.SETTLE_S + 0.5
+
+
+async def test_the_agent_read_of_a_settled_crlf_note_keeps_its_bytes_and_their_sha(
+    client: AsyncClient, agent_vault: Path, bearer: dict[str, str]
+) -> None:
+    note = agent_vault / "windows.md"
+    note.write_text("")
+
+    async def write_crlf() -> None:
+        await asyncio.sleep(0.3)
+        note.write_bytes(b"# one\r\n# two\r\n")
+
+    (content, sha), _ = await asyncio.gather(
+        read(client, "agent", "windows.md", bearer), write_crlf()
+    )
+
+    assert (content, sha) == ("# one\r\n# two\r\n", digest("# one\r\n# two\r\n"))

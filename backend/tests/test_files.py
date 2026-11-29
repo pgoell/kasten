@@ -213,7 +213,8 @@ async def test_reading_a_note_or_a_page_runs_off_the_event_loop(
 
         return recorded
 
-    monkeypatch.setattr(notes, "_read_aged", on_thread(notes._read_aged))
+    monkeypatch.setattr(notes, "resolve_note", on_thread(notes.resolve_note))
+    monkeypatch.setattr(notes, "_text", on_thread(notes._text))
     monkeypatch.setattr(listing, "resolve_html", on_thread(listing.resolve_html))
     monkeypatch.setattr(listing, "serve_page", on_thread(listing.serve_page))
 
@@ -222,7 +223,7 @@ async def test_reading_a_note_or_a_page_runs_off_the_event_loop(
     assert (await client.get("/api/files/gone.md")).status_code == 404
     assert (await client.get("/api/html/gone.html")).status_code == 404
 
-    assert len(threads) == 5
+    assert len(threads) == 6
     assert threading.get_ident() not in threads
 
 

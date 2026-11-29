@@ -8,7 +8,7 @@ import { OUTSIDE, sign, welcome } from "./conflicted.ts";
 const WELCOME = /\/api\/files\/Welcome\.md$/;
 const FRONT = "The front door of the e2e fixture vault.";
 
-/** The GETs of Welcome sent, and every PUT of it with its status, off the page's own request events. */
+/** The GETs of Welcome sent, and every PUT of it with its status, off the page's own events. */
 async function record(page: Page) {
   const seen = { sent: 0, puts: [] as { content: string; status: number }[] };
   const welcomeOf = (request: Request) =>
@@ -16,9 +16,10 @@ async function record(page: Page) {
   page.on("request", (request) => {
     if (welcomeOf(request) && request.method() === "GET") seen.sent += 1;
   });
-  page.on("requestfinished", async (request) => {
-    const response = await request.response();
-    if (!welcomeOf(request) || request.method() !== "PUT" || response === null) return;
+  // No await in a listener: one still awaiting as the page closes fails the test that just passed.
+  page.on("response", (response) => {
+    const request = response.request();
+    if (!welcomeOf(request) || request.method() !== "PUT") return;
     seen.puts.push({ content: request.postDataJSON().content, status: response.status() });
   });
   return seen;

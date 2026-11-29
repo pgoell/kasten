@@ -15,8 +15,8 @@ from kasten_backend.folders import encode_href
 from kasten_backend.search import notes_holding
 from kasten_backend.vault import (
     ASSET_MAGIC,
+    BOOK_SUFFIXES,
     HTML_SUFFIX,
-    books_beside,
     list_assets,
     list_html,
     list_markdown_files,
@@ -283,6 +283,26 @@ async def plan_move(root: Path, old: str, new: str, *, folder: bool) -> dict[str
         }
 
     return _plan(root, sorted(candidates), moves, paths + files, (old, new))
+
+
+def move_asset_beside(source: Path, target: Path) -> None:
+    """Carry the books beside a note to wherever the note just went.
+
+    The pairing is a convention, not a record, so a note moved without its book loses it.
+    A book already at the target is left alone, since nothing here overwrites a book.
+    """
+    for book, landing in books_beside(source, target):
+        book.rename(landing)
+
+
+def books_beside(source: Path, target: Path) -> list[tuple[Path, Path]]:
+    """Each book beside the note at `source` that a move to `target` carries, and where it lands.
+
+    The link rewrite asks before the move and `move_asset_beside` after it, and the two must
+    agree on which books travel.
+    """
+    pairs = ((source.with_suffix(suffix), target.with_suffix(suffix)) for suffix in BOOK_SUFFIXES)
+    return [(book, landing) for book, landing in pairs if book.is_file() and not landing.exists()]
 
 
 def _plan(
