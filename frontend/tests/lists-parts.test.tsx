@@ -155,10 +155,11 @@ describe("editing and deleting in the lists app", () => {
       vi.fn(async () => Promise.reject(new TypeError("Failed to fetch"))),
     );
     window.dispatchEvent(new Event("pagehide"));
-    unmount();
+    // A dying page runs no unmount, so the queue holds it before one.
     await waitFor(() =>
       expect(localStorage.getItem("kasten.lists.queue")).toContain("Haus finanzieren"),
     );
+    unmount();
     expect(share.items("Einkauf").map((item) => item.text)).toContain("Haus finanzieren");
 
     vi.stubGlobal("fetch", share.fetch);
