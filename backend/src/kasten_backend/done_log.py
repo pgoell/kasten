@@ -6,6 +6,7 @@ The fixture `frontend/tests/fixtures/done-lines.json` holds what both copies mus
 """
 
 import re
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from kasten_backend import periodic, search, todos, vault
@@ -114,7 +115,7 @@ async def rewrite(
 
     relative = vault.relative_path(settings.vault_path, note)
     async with vault_write():
-        previous = note.read_bytes() if note.is_file() else None
+        previous = await vault.read_settled(note, Path.read_bytes) if note.is_file() else None
         held = fresh if previous is None else previous.decode("utf-8")
         changed = None if held is None else change(held)
         if changed is None:

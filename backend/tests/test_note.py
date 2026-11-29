@@ -4,13 +4,17 @@ import os
 import re
 import threading
 import time
+from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from backend.tests.test_mcp import ENDPOINT, RPC, call, payload
+from kasten_backend import done_log
 from kasten_backend import vault as vault_module
+from kasten_backend.config import get_settings
+from kasten_backend.periodic import daily_note
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -369,3 +373,139 @@ async def test_the_agent_read_of_a_settled_crlf_note_keeps_its_bytes_and_their_s
     )
 
     assert (content, sha) == ("# one\r\n# two\r\n", digest("# one\r\n# two\r\n"))
+
+
+# A dump, an append with no sha and the done log build on the note's bytes: they wait the same
+# way, or an outside writer's text written into the replaced file is lost (#2357).
+
+WRITES = ["api-dump", "agent-dump", "mcp-dump", "agent-append", "mcp-append", "done-log"]
+DAY = "2026-11-29"
+DAILY = f"01 Periodic/00 Daily/{DAY}.md"
+
+
+async def write(client: AsyncClient, how: str, bearer: dict[str, str]) -> None:
+    """Add `the dump` to the daily note the way `how` does, and check it was taken."""
+    body = {"text": "the dump", "date": DAY}
+    if how == "done-log":
+        await done_log.rewrite(get_settings(), DAILY, lambda text: f"{text}\nthe dump\n", "")
+        return
+    if how.startswith("mcp"):
+        tool = "dump" if how == "mcp-dump" else "append_note"
+        args = body if tool == "dump" else {"path": DAILY, "text": "the dump"}
+        response = await client.post(ENDPOINT, json=call(tool, args), headers={**bearer, **RPC})
+        assert "error" not in payload(response.text)
+        assert not payload(response.text)["result"].get("isError")
+        return
+    url = {"api-dump": "/api/dump", "agent-dump": "/agent/dump"}.get(how)
+    path = url or f"/agent/notes/{DAILY}/append"
+    response = await client.post(path, json=body, headers=bearer)
+    assert response.status_code == 200
+
+
+async def outside(note: Path, text: str, after: float) -> None:
+    """Truncate `note` now and write `text` into the same open file `after` seconds later."""
+    held = note.open("w", encoding="utf-8")
+    await asyncio.sleep(after)
+    held.write(text)
+    held.close()
+
+
+def body(note: Path) -> str:
+    """The note's text below the frontmatter a write stamps, stripped."""
+    return re.sub(r"\A---\n.*?\n---\n", "", note.read_text(), flags=re.DOTALL).strip()
+
+
+def daily(vault: Path, text: str, age: float = 0) -> Path:
+    note = vault / DAILY
+    note.parent.mkdir(parents=True, exist_ok=True)
+    note.write_text(text)
+    os.utime(note, (time.time() - age, time.time() - age))
+    return note
+
+
+@pytest.mark.parametrize("how", WRITES)
+async def test_a_write_inside_a_truncate_keeps_the_outside_text(
+    client: AsyncClient, agent_vault: Path, bearer: dict[str, str], how: str
+) -> None:
+    note = daily(agent_vault, "# Day\n\nold\n", age=60)
+
+    started = time.monotonic()
+    await asyncio.gather(write(client, how, bearer), outside(note, "# Day\n\nnew\n", 0.3))
+
+    assert body(note).startswith("# Day\n\nnew")
+    assert body(note).endswith("the dump")
+    assert time.monotonic() - started < vault_module.SETTLE_S
+
+
+@pytest.mark.parametrize("how", WRITES)
+async def test_a_write_to_a_note_that_stays_empty_lands_once_it_settles(
+    client: AsyncClient, agent_vault: Path, bearer: dict[str, str], how: str
+) -> None:
+    note = daily(agent_vault, "")
+
+    started = time.monotonic()
+    await write(client, how, bearer)
+
+    assert body(note) in {"the dump", "## Dump\nthe dump"}
+    assert time.monotonic() - started >= vault_module.SETTLE_S - 0.1
+
+
+@pytest.mark.parametrize("how", WRITES)
+async def test_a_write_to_an_old_empty_note_lands_at_once(
+    client: AsyncClient, agent_vault: Path, bearer: dict[str, str], how: str
+) -> None:
+    note = daily(agent_vault, "", age=60)
+
+    started = time.monotonic()
+    await write(client, how, bearer)
+
+    assert body(note) in {"the dump", "## Dump\nthe dump"}
+    assert time.monotonic() - started < vault_module.POLL_S * 4
+
+
+@pytest.mark.parametrize("how", WRITES)
+async def test_a_write_to_a_missing_daily_note_makes_it_at_once(
+    client: AsyncClient, agent_vault: Path, bearer: dict[str, str], how: str
+) -> None:
+    started = time.monotonic()
+    await write(client, how, bearer)
+
+    note = agent_vault / DAILY
+    if how.endswith("dump"):
+        template = daily_note(date.fromisoformat(DAY)).split("---\n", 2)[2].strip()
+        assert body(note).startswith(template)
+    assert body(note).endswith("the dump")
+    assert time.monotonic() - started < vault_module.POLL_S * 4
+
+
+@pytest.mark.parametrize("how", WRITES)
+async def test_a_note_deleted_while_a_write_waits_is_made_afresh(
+    client: AsyncClient, agent_vault: Path, bearer: dict[str, str], how: str
+) -> None:
+    note = daily(agent_vault, "")
+
+    async def delete_later() -> None:
+        await asyncio.sleep(0.2)
+        note.unlink()
+
+    await asyncio.gather(write(client, how, bearer), delete_later())
+
+    assert body(note).endswith("the dump")
+
+
+@pytest.mark.parametrize("route", ["save", "append"])
+async def test_a_sha_meets_the_settled_text_not_the_empty_moment(
+    client: AsyncClient, agent_vault: Path, bearer: dict[str, str], route: str
+) -> None:
+    note = daily(agent_vault, "# Day\n", age=60)
+    sha = digest("# Day\n")
+    url = f"/agent/notes/{DAILY}" + ("/append" if route == "append" else "")
+    sent = {"content": "# Day\n\nsaved\n", "text": "saved", "sha": sha}
+    send = client.put if route == "save" else client.post
+
+    response, _ = await asyncio.gather(
+        send(url, json=sent, headers=bearer), outside(note, "# Day\n", 0.3)
+    )
+
+    assert response.status_code == 200
+    assert body(note) == "# Day\n\nsaved"
