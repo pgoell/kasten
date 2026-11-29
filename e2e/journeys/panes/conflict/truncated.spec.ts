@@ -1,0 +1,132 @@
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import type { Page } from "@playwright/test";
+import { openApp, openNote, phone, unstamped } from "../../../harness/app.ts";
+import { expect, test } from "../../../harness/stack.ts";
+import { OUTSIDE, sign, welcome } from "./conflicted.ts";
+
+const WELCOME = /\/api\/files\/Welcome\.md$/;
+const FRONT = "The front door of the e2e fixture vault.";
+
+/** Every answer to a GET of Welcome, the GETs sent, and every PUT with its status. */
+async function record(page: Page) {
+  const seen = {
+    sent: 0,
+    answers: [] as string[],
+    puts: [] as { content: string; status: number }[],
+  };
+  await page.route(
+    (url) => WELCOME.test(decodeURIComponent(url.pathname)),
+    async (route) => {
+      const method = route.request().method();
+      if (method === "GET") seen.sent += 1;
+      if (method !== "GET" && method !== "PUT") return route.fallback();
+      const response = await route.fetch();
+      if (method === "GET") seen.answers.push((await response.json()).content);
+      else
+        seen.puts.push({
+          content: route.request().postDataJSON().content,
+          status: response.status(),
+        });
+      await route.fulfill({ response });
+    },
+  );
+  return seen;
+}
+
+/** Writes Welcome as an editor or sync tool does it in place: truncated first, the text later (#2353). */
+const truncate = (vault: string) => writeFile(join(vault, "Welcome.md"), "");
+const writeOutside = (vault: string) => writeFile(join(vault, "Welcome.md"), OUTSIDE);
+
+/** CodeMirror's own handle on the view, the one `EditorView.findFromDOM` reads. */
+type Tiled = { cmTile?: { root: { view: { state: { doc: { toString(): string } } } } } };
+
+/** The open note's text as the editor holds it, or null before it draws. */
+const shown = (page: Page) =>
+  page.evaluate(
+    () =>
+      (
+        document.querySelector(".cm-content") as Tiled | null
+      )?.cmTile?.root.view.state.doc.toString() ?? null,
+  );
+
+async function emptiedThenWritten(page: Page, vault: string) {
+  const seen = await record(page);
+  await expect.poll(() => shown(page), { timeout: 15_000 }).toContain(FRONT);
+  const opened = seen.answers.length;
+  await truncate(vault);
+  // The outside writer's own pause between its truncate and its write: the race itself, not a wait for the app.
+  await page.waitForTimeout(500);
+  await writeOutside(vault);
+  await expect.poll(() => shown(page), { timeout: 15_000 }).toBe(OUTSIDE);
+  // Settled: no read is out, so every answer the editor could take is in the list.
+  await expect.poll(() => seen.sent).toBe(seen.answers.length);
+  expect(seen.answers.slice(opened)).not.toContain("");
+  expect(seen.puts).toEqual([]);
+  expect(unstamped(await welcome(vault))).toBe(OUTSIDE);
+}
+
+test.describe("a note an outside writer truncates, then writes (#2353)", () => {
+  for (const vim of ["on", "off"] as const) {
+    test(`the open editor never takes the empty note and ends on the outside text, vim ${vim}`, async ({
+      page,
+      stack,
+    }) => {
+      await page.addInitScript((mode) => localStorage.setItem("kasten.vim", mode), vim);
+      await openApp(page);
+      await openNote(page, "Welcome");
+      await emptiedThenWritten(page, stack.vault);
+    });
+
+    test(`text typed while the note sits empty on disk is refused and keeps the note it was typed on, vim ${vim}`, async ({
+      page,
+      stack,
+    }) => {
+      await page.addInitScript((mode) => localStorage.setItem("kasten.vim", mode), vim);
+      const seen = await record(page);
+      await openApp(page);
+      await openNote(page, "Welcome");
+      await expect.poll(() => shown(page)).toContain(FRONT);
+      const reads = seen.sent;
+      await truncate(stack.vault);
+      await expect.poll(() => seen.sent, { timeout: 10_000 }).toBeGreaterThan(reads);
+      // Room for an empty answer to reach the editor, which main's did before the typing.
+      await page.waitForTimeout(150);
+      if (vim === "on") {
+        await page.keyboard.type("Gotyped here");
+        await page.keyboard.press("Escape");
+      } else {
+        await page.keyboard.press("Control+End");
+        await page.keyboard.type("\ntyped here");
+      }
+      await expect.poll(() => seen.puts.length, { timeout: 10_000 }).toBeGreaterThan(0);
+      await writeOutside(stack.vault);
+      await expect
+        .poll(
+          async () => [
+            await sign(page).getAttribute("aria-label"),
+            unstamped(await welcome(stack.vault)),
+          ],
+          {
+            timeout: 15_000,
+          },
+        )
+        .toEqual(["Changed on disk", OUTSIDE]);
+      // The write carried the note it was typed on, and the vault refused it over the empty file.
+      expect(seen.puts[0]).toEqual({ content: expect.stringContaining(FRONT), status: 409 });
+      expect(seen.puts.every((put) => put.status !== 200)).toBe(true);
+    });
+  }
+
+  test.describe("on a phone", () => {
+    test.use(phone);
+
+    test("the open editor never takes the empty note and ends on the outside text", async ({
+      page,
+      stack,
+    }) => {
+      await page.goto(`/?note=${encodeURIComponent("Welcome.md")}`);
+      await emptiedThenWritten(page, stack.vault);
+    });
+  });
+});

@@ -1,8 +1,13 @@
+import asyncio
 import hashlib
+import os
 import re
+import time
 from typing import TYPE_CHECKING
 
 import pytest
+
+from kasten_backend.routes import notes
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -200,3 +205,62 @@ async def test_1572_a_block_of_mixed_line_ends_keeps_the_next_base(
 
     assert (first.status_code, second.status_code) == (200, 200)
     assert (vault / "a.md").read_bytes().endswith(b"body 1\rmore\n")
+
+
+# An outside writer truncates a note, then writes it: a read between the two waits (#2353).
+
+
+async def test_a_note_read_while_truncated_answers_with_the_text_written_after(
+    client: AsyncClient, vault: Path
+) -> None:
+    note = vault / "outside.md"
+    note.write_text("")
+
+    async def write_later() -> None:
+        await asyncio.sleep(0.3)
+        note.write_text("# The outside text\n")
+
+    started = time.monotonic()
+    response, _ = await asyncio.gather(client.get("/api/files/outside.md"), write_later())
+
+    assert response.json()["content"] == "# The outside text\n"
+    assert time.monotonic() - started < notes.SETTLE_S
+
+
+async def test_a_note_that_stays_empty_answers_empty_once_it_settles(
+    client: AsyncClient, vault: Path
+) -> None:
+    (vault / "cleared.md").write_text("")
+
+    started = time.monotonic()
+    response = await client.get("/api/files/cleared.md")
+
+    assert response.json()["content"] == ""
+    assert time.monotonic() - started >= notes.SETTLE_S - 0.1
+
+
+async def test_an_empty_note_written_long_ago_answers_at_once(
+    client: AsyncClient, vault: Path
+) -> None:
+    note = vault / "empty.md"
+    note.write_text("")
+    os.utime(note, (time.time() - 60, time.time() - 60))
+
+    started = time.monotonic()
+    response = await client.get("/api/files/empty.md")
+
+    assert response.json()["content"] == ""
+    assert time.monotonic() - started < notes.POLL_S * 4
+
+
+async def test_a_note_deleted_while_it_settles_is_a_404(client: AsyncClient, vault: Path) -> None:
+    note = vault / "going.md"
+    note.write_text("")
+
+    async def delete_later() -> None:
+        await asyncio.sleep(0.2)
+        note.unlink()
+
+    response, _ = await asyncio.gather(client.get("/api/files/going.md"), delete_later())
+
+    assert response.status_code == 404
