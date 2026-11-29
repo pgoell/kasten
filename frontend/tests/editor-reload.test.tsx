@@ -1,6 +1,9 @@
-import { fireEvent, render } from "@testing-library/react";
+import { ChangeSet, MapMode, Text } from "@codemirror/state";
+import { act, fireEvent, render } from "@testing-library/react";
 import { Editor } from "@/components/editor";
+import { aligned, smallestChange, takeVaultText } from "@/lib/notes/editor/buffer-writes";
 import { deleteCurrentLine } from "./editor-fixture";
+import { viewIn } from "./table-lineup-fixture";
 
 describe("Editor reloaded from the vault", () => {
   const DOC = "one\ntwo\nthree\nfour";
@@ -154,3 +157,81 @@ describe("Editor reloaded from the vault", () => {
     expect(deleteCurrentLine(container)).toBe("");
   });
 });
+
+describe("#2342 a reload puts in the vault's text exactly", () => {
+  const held = "| a | b |\n| 1 | 2 |\n\nx\ny";
+  const wanted = "| a | b | c |\n| 1 | 2 |\n\nz\ny\nafter";
+
+  it.each([
+    [["", "a", "| a | b |", "| - | - |", "| 1 | 2 |", "| 1 | 3 |", "ab"], 14],
+    // Lines that start with each other's text, which a line edited in place shares with the next.
+    [["", "a", "ab", "abc", "| a |", "| a | b |", "| - |", "| - | - |", "| 1 |", "| 1 | 2 |"], 30],
+  ])("whatever the two texts: %j", (lines, most) => {
+    let seed = 7;
+    const pick = () => {
+      seed = (seed * 48271) % 2147483647;
+      return seed;
+    };
+    const text = () =>
+      Array.from({ length: pick() % most }, () => lines[pick() % lines.length]).join("\n");
+    const { container } = render(<Editor initialDoc="" preview={false} />);
+    const view = viewIn(container);
+    for (let run = 0; run < 400; run++) {
+      const next = text();
+      const now = view.state.doc.toString();
+      // The alignment itself lands the text, so the check on the save path never had to step in.
+      expect(inOrder(now, aligned(now, next))).toBe(next);
+      act(() => takeVaultText(view, next));
+      expect(view.state.doc.toString()).toBe(next);
+    }
+  });
+
+  it.each([
+    [
+      "overlapping",
+      [
+        { from: 0, to: 9 },
+        { from: 5, to: 12 },
+      ],
+    ],
+    [
+      "in the wrong order",
+      [
+        { from: 9, to: 9, insert: " c |" },
+        { from: 0, to: 1, insert: "|" },
+      ],
+    ],
+    ["past the end", [{ from: 0, to: held.length + 3 }]],
+    ["landing other text", [{ from: 9, to: 9, insert: " c |" }]],
+  ])("sends the one change main sends where the split comes out %s", (_, broken) => {
+    const changes = smallestChange(held, wanted, () => broken);
+    expect(changes).toEqual({ from: 9, to: held.length, insert: wanted.slice(9) });
+    expect(
+      ChangeSet.of(changes ?? [], held.length)
+        .apply(Text.of(held.split("\n")))
+        .toString(),
+    ).toBe(wanted);
+  });
+
+  it("still sends a deleted table apart in a note too long to align whole", () => {
+    const table = "| a | b |\n| - | - |\n| 1 | 2 |";
+    const tail = Array.from({ length: 400 }, (_, i) => `line ${i}`).join("\n");
+    const doc = `top\n\n${table}\n\n${table}\n| 3 | 4 |\n${tail}`;
+    const second = doc.lastIndexOf("| a");
+    const reloaded = `top\n\n${doc.slice(second)}\nafter`;
+    const set = ChangeSet.of(smallestChange(doc, reloaded) ?? [], doc.length);
+    expect(set.apply(Text.of(doc.split("\n"))).toString()).toBe(reloaded);
+    expect([5, second].map((at) => set.mapPos(at, 1, MapMode.TrackAfter))).toEqual([null, 5]);
+  });
+});
+
+/** `changes` put into `held` one after the other, or null where one starts before the last ends. */
+function inOrder(held: string, changes: { from: number; to: number; insert?: string }[]) {
+  let [text, end] = ["", 0];
+  for (const { from, to, insert = "" } of changes) {
+    if (from < end) return null;
+    text += held.slice(end, from) + insert;
+    end = to;
+  }
+  return text + held.slice(end);
+}

@@ -517,11 +517,13 @@ describe("#2331 an edit redraws only the blocks it touched", () => {
       forceParsing(top, top.state.doc.length, 10_000);
       expectDrawn(top, fresh(top, vim), "parsed with the cursor above");
       top.destroy();
-      // The key's parse runs to the end of what the view shows, so the view shows the end first.
+      // The key parses to the end of what the view shows, so show the end; still its clock (#2344).
       const near = half(vim, 3000, nested);
       const end = { anchor: near.state.doc.length };
       stalled(() => near.dispatch({ selection: end, scrollIntoView: true }));
+      const still = vi.spyOn(Date, "now").mockReturnValue(Date.now());
       near.dispatch(type(end.anchor, "x"));
+      still.mockRestore();
       expect(syntaxTreeAvailable(near.state, near.state.doc.length)).toBe(true);
       expectDrawn(near, fresh(near, vim), "parsed inside the key");
       near.destroy();
