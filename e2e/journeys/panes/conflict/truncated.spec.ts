@@ -1,6 +1,6 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { Page } from "@playwright/test";
+import type { Page, Request } from "@playwright/test";
 import { openApp, openNote, phone, unstamped } from "../../../harness/app.ts";
 import { expect, test } from "../../../harness/stack.ts";
 import { OUTSIDE, sign, welcome } from "./conflicted.ts";
@@ -8,29 +8,34 @@ import { OUTSIDE, sign, welcome } from "./conflicted.ts";
 const WELCOME = /\/api\/files\/Welcome\.md$/;
 const FRONT = "The front door of the e2e fixture vault.";
 
-/** Every answer to a GET of Welcome, the GETs sent, and every PUT with its status. */
+/**
+ * The GETs of Welcome sent, those the page cancelled, every answer, and every PUT with its status.
+ * Read off the page's own request events: a GET the app replaces with a fresh one is cancelled, and
+ * no answer of it reaches the editor.
+ */
 async function record(page: Page) {
   const seen = {
     sent: 0,
+    cancelled: 0,
     answers: [] as string[],
     puts: [] as { content: string; status: number }[],
   };
-  await page.route(
-    (url) => WELCOME.test(decodeURIComponent(url.pathname)),
-    async (route) => {
-      const method = route.request().method();
-      if (method === "GET") seen.sent += 1;
-      if (method !== "GET" && method !== "PUT") return route.fallback();
-      const response = await route.fetch();
-      if (method === "GET") seen.answers.push((await response.json()).content);
-      else
-        seen.puts.push({
-          content: route.request().postDataJSON().content,
-          status: response.status(),
-        });
-      await route.fulfill({ response });
-    },
-  );
+  const welcomeOf = (request: Request) =>
+    WELCOME.test(decodeURIComponent(new URL(request.url()).pathname));
+  page.on("request", (request) => {
+    if (welcomeOf(request) && request.method() === "GET") seen.sent += 1;
+  });
+  page.on("requestfailed", (request) => {
+    if (welcomeOf(request) && request.method() === "GET") seen.cancelled += 1;
+  });
+  page.on("requestfinished", async (request) => {
+    if (!welcomeOf(request)) return;
+    const response = await request.response();
+    if (response === null) return;
+    if (request.method() === "GET") seen.answers.push((await response.json()).content);
+    if (request.method() === "PUT")
+      seen.puts.push({ content: request.postDataJSON().content, status: response.status() });
+  });
   return seen;
 }
 
@@ -63,7 +68,7 @@ async function emptiedThenWritten(page: Page, vault: string, seen: Seen) {
   const pause = Date.now() - truncated;
   await expect.poll(() => shown(page), { timeout: 15_000 }).toBe(OUTSIDE);
   // Settled: no read is out, so every answer the editor could take is in the list.
-  await expect.poll(() => seen.sent).toBe(seen.answers.length);
+  await expect.poll(() => seen.sent).toBe(seen.answers.length + seen.cancelled);
   expect(seen.answers.slice(opened), `empty answers, the writer paused ${pause} ms`).not.toContain(
     "",
   );
