@@ -19,6 +19,14 @@
   vertical-align: middle;
 }
 
+/* The frame live preview draws a player in, so a sound kept while its line
+   was not drawn goes back into it. It lays out as the player did. */
+.cm-sound {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: middle;
+}
+
 /* The player a video file is drawn as. Its own size, never past the column or
    most of the window, so a phone's portrait clip leaves the note in sight. */
 .cm-clip {
