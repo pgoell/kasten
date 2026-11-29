@@ -8,33 +8,18 @@ import { OUTSIDE, sign, welcome } from "./conflicted.ts";
 const WELCOME = /\/api\/files\/Welcome\.md$/;
 const FRONT = "The front door of the e2e fixture vault.";
 
-/**
- * The GETs of Welcome sent, those the page cancelled, every answer, and every PUT with its status.
- * Read off the page's own request events: a GET the app replaces with a fresh one is cancelled, and
- * no answer of it reaches the editor.
- */
+/** The GETs of Welcome sent, and every PUT of it with its status, off the page's own request events. */
 async function record(page: Page) {
-  const seen = {
-    sent: 0,
-    cancelled: 0,
-    answers: [] as string[],
-    puts: [] as { content: string; status: number }[],
-  };
+  const seen = { sent: 0, puts: [] as { content: string; status: number }[] };
   const welcomeOf = (request: Request) =>
     WELCOME.test(decodeURIComponent(new URL(request.url()).pathname));
   page.on("request", (request) => {
     if (welcomeOf(request) && request.method() === "GET") seen.sent += 1;
   });
-  page.on("requestfailed", (request) => {
-    if (welcomeOf(request) && request.method() === "GET") seen.cancelled += 1;
-  });
   page.on("requestfinished", async (request) => {
-    if (!welcomeOf(request)) return;
     const response = await request.response();
-    if (response === null) return;
-    if (request.method() === "GET") seen.answers.push((await response.json()).content);
-    if (request.method() === "PUT")
-      seen.puts.push({ content: request.postDataJSON().content, status: response.status() });
+    if (!welcomeOf(request) || request.method() !== "PUT" || response === null) return;
+    seen.puts.push({ content: request.postDataJSON().content, status: response.status() });
   });
   return seen;
 }
@@ -49,17 +34,31 @@ const writeOutside = (vault: string) => writeFile(join(vault, "Welcome.md"), OUT
 type Tiled = { cmTile?: { root: { view: { state: { doc: { toString(): string } } } } } };
 
 /** The text of the editor on screen, or null before it draws: a hidden or leaving one is skipped. */
-const shown = (page: Page) =>
-  page.evaluate(() => {
-    const drawn = [...document.querySelectorAll<HTMLElement>(".cm-content")].find(
-      (content) => content.offsetParent !== null,
-    );
-    return (drawn as Tiled | undefined)?.cmTile?.root.view.state.doc.toString() ?? null;
-  });
+function onScreen(): string | null {
+  const drawn = [...document.querySelectorAll<HTMLElement>(".cm-content")].find(
+    (content) => content.offsetParent !== null,
+  );
+  return (drawn as Tiled | undefined)?.cmTile?.root.view.state.doc.toString() ?? null;
+}
+
+const shown = (page: Page) => page.evaluate(onScreen);
+
+/**
+ * Looks at the editor every 10 ms from now on, and answers whether it ever held the empty note. An
+ * empty answer the editor took stays until the next read, hundreds of ms, so no look misses it.
+ */
+async function watchForEmpty(page: Page): Promise<() => Promise<boolean>> {
+  await page.evaluate(`(() => {
+    const onScreen = ${onScreen.toString()};
+    window.sawEmpty = false;
+    setInterval(() => { if (onScreen() === "") window.sawEmpty = true; }, 10);
+  })()`);
+  return () => page.evaluate("window.sawEmpty") as Promise<boolean>;
+}
 
 async function emptiedThenWritten(page: Page, vault: string, seen: Seen) {
   await expect.poll(() => shown(page), { timeout: 15_000 }).toContain(FRONT);
-  const opened = seen.answers.length;
+  const sawEmpty = await watchForEmpty(page);
   await truncate(vault);
   const truncated = Date.now();
   // The outside writer's own pause between its truncate and its write: the race itself, not a wait for the app.
@@ -67,10 +66,8 @@ async function emptiedThenWritten(page: Page, vault: string, seen: Seen) {
   await writeOutside(vault);
   const pause = Date.now() - truncated;
   await expect.poll(() => shown(page), { timeout: 15_000 }).toBe(OUTSIDE);
-  // Settled: no read is out, so every answer the editor could take is in the list.
-  await expect.poll(() => seen.sent).toBe(seen.answers.length + seen.cancelled);
-  expect(seen.answers.slice(opened), `empty answers, the writer paused ${pause} ms`).not.toContain(
-    "",
+  expect(await sawEmpty(), `the editor held the empty note, the writer paused ${pause} ms`).toBe(
+    false,
   );
   expect(seen.puts).toEqual([]);
   expect(unstamped(await welcome(vault))).toBe(OUTSIDE);
