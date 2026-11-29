@@ -228,6 +228,13 @@ races nothing, because the read and the write happen under one acquisition of
 the write lock, which is the point of having an append at all rather than
 telling every caller to read, concatenate and save.
 
+The note is read the way [the read above](#get-agentnotespath) reads it: found
+empty and written under a second ago, it is read again until it holds text or
+the second has passed. Without that, an outside writer that truncates before it
+writes would lose its text under the append, which renames over the file the
+writer still holds (#2357). A `PUT` or an append with a `sha` compares it with
+that same settled text.
+
 An existing note gets exactly one blank line between what was there and what
 arrives, and a trailing newline is added when the text lacks one. A note that
 does not exist yet is created with the text as its whole body and no leading
@@ -252,7 +259,8 @@ It runs the same function as
 page says about where the text lands holds here: the daily note is made where
 there is none, exactly as `<leader>gd` makes it, the section is made where the
 note has none, and the text goes at the end of the section as a paragraph of
-its own. No `sha`, for the reason an append needs none.
+its own. No `sha`, for the reason an append needs none, and it waits for a note
+an outside writer just truncated, as the append does.
 
 The answer is the shape a read gives: the path, the note as it landed and its
 digest. Text with nothing in it once trimmed is `422` with

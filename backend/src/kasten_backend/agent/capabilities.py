@@ -400,7 +400,8 @@ async def _put(
 
     relative = relative_path(settings.vault_path, note)
     async with vault_write():
-        previous = note.read_bytes() if note.is_file() else None
+        # Settled: a write built on a truncated note renames over the outside writer's text.
+        previous = await read_settled(note, Path.read_bytes) if note.is_file() else None
         # Before `_agree`, whose conflict would hand out the digest of a note reads call absent.
         if _unreadable(previous):
             return None
@@ -457,7 +458,7 @@ async def dump(
     store = settings.tokens_path.with_name("dump-receipts.json")
     async with vault_write():
         written = _receipts(store) if sent is not None else []
-        previous = note.read_bytes() if note.is_file() else None
+        previous = await read_settled(note, Path.read_bytes) if note.is_file() else None
         if _unreadable(previous):
             return None
         # The note may have been deleted since, and a resend then has nothing to
