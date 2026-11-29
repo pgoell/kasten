@@ -299,6 +299,31 @@ describe("#2342 a reload that deletes lines and changes text below them", () => 
     expect(ChangeSet.of(changes, reloaded.length).mapPos(5, 1, MapMode.TrackAfter)).toBe(second);
   });
 
+  it.each([
+    [
+      "a column added to a head",
+      "| a | b |\n| 1 |\n\n| a | b | c |\nx",
+      "| a | b | c |\n| 1 |\n\n| a | b | c |\ny",
+      "1 |",
+    ],
+    ["text added to a line", "ab\nabc\nq", "abc\nabc\nr", "b"],
+    ["text cut from a line", "abc\nab\nq", "ab\nab\nr", "b"],
+  ])(
+    "keeps %s in place where a line further down matches its new text",
+    (_, held, wanted, under) => {
+      const { container } = render(<Editor initialDoc={held} preview={false} />);
+      const view = viewIn(container);
+      act(() => view.dispatch({ selection: { anchor: held.indexOf(under) } }));
+      act(() => takeVaultText(view, wanted));
+      const head = view.state.selection.main.head;
+      expect(view.state.doc.toString()).toBe(wanted);
+      expect([head, view.state.doc.sliceString(head, head + under.length)]).toEqual([
+        wanted.indexOf(under),
+        under,
+      ]);
+    },
+  );
+
   it("leaves u to take back only what was typed", () => {
     const { container } = render(<Editor initialDoc={doc} preview={false} />);
     const view = viewIn(container);

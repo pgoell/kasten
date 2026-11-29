@@ -9,6 +9,7 @@ import { setWatched } from "@/lib/panes/video/video";
 export const fromVault = Annotation.define<boolean>();
 
 type Change = { from: number; to: number; insert?: string };
+type Span = { from: number; to: number; at: number; insertTo: number };
 
 /** Each split scans the rest again, so a note rewritten whole stops splitting here. */
 const SPLITS = 8;
@@ -46,13 +47,26 @@ function spans(held: string, wanted: string, floor: number, at: number, out: Cha
     out.push(slid(held, wanted, { from, to, insert }, shift, floor));
     return;
   }
-  if (out.length >= SPLITS) {
-    out.push({ from, to, insert });
+  if (out.length >= SPLITS) out.push({ from, to, insert });
+  else split(held, wanted, floor, { from, to, at, insertTo }, out);
+}
+
+/** A replacing span split where whole lines go out or in above it, or one line is edited in place. */
+function split(held: string, wanted: string, floor: number, span: Span, out: Change[]): void {
+  const { from, to, at, insertTo } = span;
+  const shift = at - from;
+  // `lastIndexOf` reads a start of -1 as 0, which would put the line past `from`.
+  const line = from === 0 ? 0 : Math.max(floor, held.lastIndexOf("\n", from - 1) + 1);
+  // One line holding the other's whole text is that line edited, whatever matches further down.
+  const oldEnd = line + lineLength(held, line);
+  const newEnd = line + shift + lineLength(wanted, line + shift);
+  const shorter = Math.min(oldEnd - line, newEnd - line - shift);
+  if (shorter > 0 && from - line >= shorter && oldEnd <= to && newEnd <= insertTo) {
+    out.push({ from, to: oldEnd, insert: wanted.slice(at, newEnd) });
+    spans(held, wanted, oldEnd, newEnd, out);
     return;
   }
   // The differing line found again further down one side: the whole lines above it there go apart.
-  // `lastIndexOf` reads a start of -1 as 0, which would put the line past `from`.
-  const line = from === 0 ? 0 : Math.max(floor, held.lastIndexOf("\n", from - 1) + 1);
   const [cut, cutShares] = again(held, line, to, wanted, line + shift);
   const [put, putShares] = again(wanted, line + shift, insertTo, held, line);
   if (cut > line && (put === line + shift || cutShares >= putShares)) {
@@ -66,7 +80,13 @@ function spans(held: string, wanted: string, floor: number, at: number, out: Cha
     spans(held, wanted, line, put, out);
     return;
   }
-  out.push({ from, to, insert });
+  out.push({ from, to, insert: wanted.slice(at, insertTo) });
+}
+
+/** The length of the line starting at `start`, without its line break. */
+function lineLength(text: string, start: number): number {
+  const end = text.indexOf("\n", start);
+  return (end < 0 ? text.length : end) - start;
 }
 
 /** A pure insertion or deletion moved to the first line start it can slide left to, not past `floor`. */
