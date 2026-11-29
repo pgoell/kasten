@@ -12,6 +12,7 @@ import {
   stillHeld,
   typed,
   welcome,
+  welcomeFile,
 } from "./conflicted.ts";
 
 const WELCOME = /\/api\/files\/Welcome\.md$/;
@@ -76,7 +77,7 @@ test.describe(":e and :e! on the open note", () => {
     await expect
       .poll(async () => [await sign(page).getAttribute("aria-label"), await welcome(stack.vault)])
       .toEqual(["Saved", expect.stringContaining("typed here")]);
-    await outside(stack.vault);
+    await outside(welcomeFile(stack.vault));
     await expect.poll(() => held, { timeout: 15_000 }).toBeGreaterThan(0);
     await page.keyboard.type("Aand more");
     await page.keyboard.press("Escape");

@@ -16,6 +16,7 @@ import {
   stillHeld,
   typed,
   welcome,
+  welcomeFile,
 } from "./conflicted.ts";
 
 const NEWEST = "The newest note.\n";
@@ -41,7 +42,7 @@ async function reopened(page: Page, vault: string, vim = true) {
 /** Leaves the app for a blank page, has `text` written to Welcome meanwhile, and comes back. */
 async function awayWhile(page: Page, vault: string, text: string) {
   await page.goto("about:blank");
-  await outside(vault, text);
+  await outside(welcomeFile(vault), text);
   await openApp(page);
 }
 
@@ -209,7 +210,7 @@ test.describe("held text of Welcome when the file moves", () => {
       timeout: 15_000,
     });
     await expect.poll(() => held.textContent()).toBe("Not saved: Welcome");
-    await outside(stack.vault, NEWEST);
+    await outside(welcomeFile(stack.vault), NEWEST);
     await expect(page.getByRole("button", { name: "Welcome", exact: true })).toBeVisible({
       timeout: 15_000,
     });

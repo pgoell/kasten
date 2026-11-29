@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { Page, Route } from "@playwright/test";
 import { leader, noteText, openApp, openFromTree } from "../../../harness/app.ts";
 import { expect, test } from "../../../harness/stack.ts";
+import { outside } from "../../panes/conflict/conflicted.ts";
 
 const WELCOME = "Welcome.md";
 const TYPED = "Words a failed save left.";
@@ -351,7 +352,7 @@ test.describe("leaving the editor route by the browser's Back", () => {
     await page.keyboard.type(`Go${TYPED}`);
     await page.keyboard.press("Escape");
     await expect.poll(() => puts.count).toBeGreaterThan(0);
-    await writeFile(join(stack.vault, CAPITALS), OUTSIDE);
+    await outside(join(stack.vault, CAPITALS), OUTSIDE);
     release();
     await expect.poll(async () => (await bar(page)).status, { timeout: 15_000 }).toBe("Changed on disk");
     const sent = puts.count;

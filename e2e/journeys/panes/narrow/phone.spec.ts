@@ -1,9 +1,7 @@
-import { writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { panes, phone, tapHeight, today, vaultWith } from "../../../harness/app.ts";
 import { expect, test } from "../../../harness/stack.ts";
-import { bothTexts, OUTSIDE, sign, welcome } from "../conflict/conflicted.ts";
+import { bothTexts, OUTSIDE, outside, sign, welcome, welcomeFile } from "../conflict/conflicted.ts";
 import { COARSE } from "../workspace/stored.ts";
 
 const toolbar = (page: Page) => page.getByRole("toolbar", { name: "Commands" });
@@ -260,7 +258,7 @@ test.describe("on a phone", () => {
     await page.keyboard.press("Control+End");
     await page.keyboard.type("\ntyped here");
     await expect.poll(() => puts).toBeGreaterThan(0);
-    await writeFile(join(stack.vault, "Welcome.md"), OUTSIDE);
+    await outside(welcomeFile(stack.vault));
     release();
 
     const diff = page.getByTestId("conflict-diff");
