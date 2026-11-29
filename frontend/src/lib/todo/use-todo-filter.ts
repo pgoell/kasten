@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createNote, fetchFiles, fetchNote } from "@/lib/core/api";
 import { DEFAULT_VIEWS, parseViews, VIEWS_NOTE } from "@/lib/todo/todo-view";
 
@@ -46,6 +46,8 @@ export function useTodoFilter() {
   const [picked, setPicked] = useState(0);
   /** Set as a create goes out, so a second press does not send another. */
   const making = useRef(false);
+  /** A press made before the file listing answered, acted on by its first answer (#2081). */
+  const early = useRef(false);
   const queryClient = useQueryClient();
 
   // Cached by the route, so this costs no request. A try around the GET could not
@@ -74,7 +76,16 @@ export function useTodoFilter() {
   const line = view?.filter ?? typed;
   // One slot, two answers that cannot both be true. `no views` covers a note with no
   // readable line and a refused create, where a dead key would read as broken.
-  const named = view?.name ?? (asked && !reading && views.length === 0 ? "no views" : undefined);
+  const known = files !== undefined || filesFailed;
+  const named =
+    view?.name ?? (asked && known && !reading && views.length === 0 ? "no views" : undefined);
+
+  // The first answer spends the early press: a later listing with no new press writes nothing.
+  useEffect(() => {
+    if (!early.current || !known) return;
+    early.current = false;
+    if (missing && !making.current) makeViews();
+  });
 
   /**
    * Writes the views note the vault lacks. From the key, not a `queryFn`: a refetch
@@ -117,7 +128,8 @@ export function useTodoFilter() {
     nextView() {
       setAsked(true);
       setPicked(picked + 1);
-      if (missing && !making.current) makeViews();
+      if (files === undefined && !filesFailed) early.current = true;
+      else if (missing && !making.current) makeViews();
     },
   };
 }

@@ -132,10 +132,7 @@ test.describe("by touch (#421)", () => {
   async function byTouch(page: Page, vault: string, vim = "on") {
     await page.addInitScript((mode) => localStorage.setItem("kasten.vim", mode), vim);
     await vaultWith(vault, { [NOTE]: LINES });
-    // The views note is written only once the file listing says the vault lacks it (#2081).
-    const listed = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/files");
     await page.goto("/");
-    await listed;
     await tapTodoList(page);
     await expect(page.locator(TODO_ROW, { hasText: "fix the tap" })).toBeVisible();
   }
