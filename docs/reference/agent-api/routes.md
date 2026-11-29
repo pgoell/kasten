@@ -260,7 +260,7 @@ page says about where the text lands holds here: the daily note is made where
 there is none, exactly as `<leader>gd` makes it, the section is made where the
 note has none, and the text goes at the end of the section as a paragraph of
 its own. No `sha`, for the reason an append needs none, and it waits for a note
-an outside writer just truncated as the append does, as does `POST /api/dump`.
+an outside writer just truncated, as the append does.
 
 The answer is the shape a read gives: the path, the note as it landed and its
 digest. Text with nothing in it once trimmed is `422` with
