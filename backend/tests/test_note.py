@@ -264,3 +264,18 @@ async def test_a_note_deleted_while_it_settles_is_a_404(client: AsyncClient, vau
     response, _ = await asyncio.gather(client.get("/api/files/going.md"), delete_later())
 
     assert response.status_code == 404
+
+
+async def test_an_empty_note_with_a_future_mtime_answers_within_the_settle(
+    client: AsyncClient, vault: Path
+) -> None:
+    # Sync tools and rsync -t copy a fast clock's mtime; the wait must not follow it.
+    note = vault / "ahead.md"
+    note.write_text("")
+    os.utime(note, (time.time() + 3600, time.time() + 3600))
+
+    started = time.monotonic()
+    response = await asyncio.wait_for(client.get("/api/files/ahead.md"), timeout=5)
+
+    assert response.json()["content"] == ""
+    assert time.monotonic() - started < notes.SETTLE_S + 0.5

@@ -26,11 +26,7 @@ if TYPE_CHECKING:
 router = APIRouter()
 
 SETTLE_S = 1.0
-"""How long a note found empty just after a write waits for its text (#2353).
-
-Editors, sync tools and `git checkout` truncate a file, then write it. A read between the two
-would hand the open editor an empty note, and text typed on it a base the vault then holds.
-"""
+"""How long a note found empty just after a write waits for its text (#2353)."""
 
 POLL_S = 0.05
 """How often a note found empty is read again while it settles."""
@@ -49,15 +45,20 @@ def _read_aged(root: Path, relative: str) -> tuple[str, float] | None:
 
 
 async def _read_settled(root: Path, relative: str) -> str | None:
-    """The note's text, read again while it is empty and was written less than `SETTLE_S` ago."""
+    """The note's text, read again while it is empty and was written less than `SETTLE_S` ago.
+
+    Never longer than `SETTLE_S` by this request's clock: a future mtime or a writer that keeps
+    touching the empty file would otherwise hold the read for good.
+    """
+    deadline = time.monotonic() + SETTLE_S
     while True:
         read = await asyncio.to_thread(_read_aged, root, relative)
         if read is None:
             return None
         content, age = read
-        if content or age >= SETTLE_S:
+        if content or age >= SETTLE_S or time.monotonic() >= deadline:
             return content
-        await asyncio.sleep(min(POLL_S, SETTLE_S - age))
+        await asyncio.sleep(POLL_S)
 
 
 class Note(BaseModel):
