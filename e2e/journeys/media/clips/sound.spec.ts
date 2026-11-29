@@ -144,25 +144,34 @@ test("a paused sound keeps its place through a scroll away and back", async ({ p
   );
 });
 
-test("deleting a playing sound's embed stops it, with no player left playing unseen", async ({
-  page,
-  stack,
-}) => {
-  await openTalk(page, stack.vault, "on");
-  const audio = page.locator(".cm-content audio.cm-audio");
-  await play(audio);
+for (const how of ["on its line", "from the heading"] as const) {
+  test(`deleting a playing sound's embed ${how} stops it, with no player left playing unseen`, async ({
+    page,
+    stack,
+  }) => {
+    await openTalk(page, stack.vault, "on");
+    const audio = page.locator(".cm-content audio.cm-audio");
+    await play(audio);
 
-  await page.locator(".cm-content").focus();
-  await page.keyboard.press("Escape");
-  // To the embed's line by vim's search, which shows its source, and dd takes the line.
-  await page.keyboard.type("/sounds");
-  await page.keyboard.press("Enter");
-  await page.keyboard.type("dd");
+    await page.locator(".cm-content").focus();
+    await page.keyboard.press("Escape");
+    if (how === "on its line") {
+      // Vim's search lands on the embed's line, which shows its source and drops the player first.
+      await page.keyboard.type("/sounds");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("dd");
+    } else {
+      // From the heading, so the player is still drawn when its line goes.
+      await page.keyboard.type("ggd3j");
+    }
 
-  await expect(page.locator(".cm-content")).not.toContainText("talk.wav");
-  await expect.poll(async () => (await kept(page)).paused).toBe(true);
-  await expect(page.locator(".cm-editor audio")).toHaveCount(0);
-});
+    await expect(page.locator(".cm-content")).not.toContainText("talk.wav");
+    if (how === "from the heading")
+      await expect(page.locator(".cm-content")).not.toContainText("Talk");
+    await expect.poll(async () => (await kept(page)).paused).toBe(true);
+    await expect(page.locator(".cm-editor audio")).toHaveCount(0);
+  });
+}
 
 for (const where of ["on screen", "scrolled away"] as const) {
   test(`leaving the note stops a sound playing ${where}`, async ({ page, stack }) => {
