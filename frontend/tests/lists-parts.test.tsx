@@ -124,19 +124,47 @@ describe("editing and deleting in the lists app", () => {
     expect(share.posts).toEqual([]);
   });
 
-  it("#1666 a delete still waiting is queued, not dropped, when the screen goes", async () => {
-    const { unmount } = open({ Einkauf: HOUSE, Todo: [] });
+  it("#2055 a delete still waiting is queued once, not dropped, when the page goes", async () => {
+    open({ Einkauf: HOUSE, Todo: [] });
     await screen.findByRole("checkbox", { name: "Bank anrufen" });
 
     editOf("Haus finanzieren");
     fireEvent.click(screen.getByRole("button", { name: "Löschen" }));
     // The item goes with its parts.
     expect(boxes()).toEqual(["Brot"]);
-    unmount();
+    // A reload fires both with no render between.
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("pagehide"));
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
 
     const queue = JSON.parse(localStorage.getItem("kasten.lists.queue") ?? "[]") as object[];
-    expect(queue).toContainEqual(
+    const deletes = queue.filter((op) => (op as { kind: string }).kind === "delete");
+    expect(deletes).toEqual([
       expect.objectContaining({ kind: "delete", list: "Einkauf", text: "Haus finanzieren" }),
+    ]);
+  });
+
+  it("#2055 offline, a delete the page queued as it went is sent by the next open", async () => {
+    const { share, unmount } = open({ Einkauf: HOUSE, Todo: [] });
+    await screen.findByRole("checkbox", { name: "Bank anrufen" });
+    editOf("Haus finanzieren");
+    fireEvent.click(screen.getByRole("button", { name: "Löschen" }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Promise.reject(new TypeError("Failed to fetch"))),
     );
+    window.dispatchEvent(new Event("pagehide"));
+    // A dying page runs no unmount, so the queue holds it before one.
+    await waitFor(() =>
+      expect(localStorage.getItem("kasten.lists.queue")).toContain("Haus finanzieren"),
+    );
+    unmount();
+    expect(share.items("Einkauf").map((item) => item.text)).toContain("Haus finanzieren");
+
+    vi.stubGlobal("fetch", share.fetch);
+    render(<ListsApp />);
+    await waitFor(() => expect(share.items("Einkauf").map((item) => item.text)).toEqual(["Brot"]));
+    expect(localStorage.getItem("kasten.lists.queue")).toBe("[]");
   });
 });
