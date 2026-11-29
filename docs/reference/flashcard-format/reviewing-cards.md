@@ -324,5 +324,6 @@ under its limits reads `0` due and `0` new and cannot be sat. A [parked](#parkin
 the parked count does not change. A [whole note for review](/reference/flashcard-format/writing-cards-and-decks.md#a-whole-note-for-review)
 takes no limit.
 
-A sitting keeps the limits it started with. A change to `decks.md` applies from
-the next sitting.
+A sitting reads `decks.md` afresh as it starts, so a change made a moment
+before counts, even one the overview has not read yet. It keeps the limits it
+started with: a change to `decks.md` during it applies from the next sitting.
