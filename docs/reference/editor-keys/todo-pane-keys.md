@@ -83,7 +83,8 @@ terms makes them a filter you typed and takes the name out of the header: the
 header names a view or it names nothing. The first press in a vault with no views
 note writes it, holding three defaults, the way the periodic keys make the note
 they open, and the header reads `no views` where the note holds no line the pane
-can read.
+can read. A press made before the vault's file list has loaded waits for it, the
+header naming nothing until then.
 
 `d` swaps the list for what was finished in the last seven days, grouped by the
 day it was finished rather than by when it was due, newest day first. A finished

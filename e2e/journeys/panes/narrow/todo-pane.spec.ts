@@ -241,10 +241,7 @@ test("view walks the views as v does, and writes the views note once in a vault 
   page,
   stack,
 }) => {
-  // The views note is written only once the file listing says the vault lacks it (#2081).
-  const listed = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/files");
   const writes = await pane(page, stack.vault);
-  await listed;
   await tab(page, "view").tap();
   await expect(page.getByTestId("todo-view")).toHaveText("today");
   await expect(page.getByLabel("filter todos")).toHaveValue("due:today");
