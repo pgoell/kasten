@@ -15,6 +15,7 @@ function messageOf(error: unknown): string {
 /**
  * The daily limits for `decksFrom`, or undefined until both reads are in. A read the backend drops is retried, since a limit read as none would let a deck run past `new_per_day`.
  * Any other failure falls back, as a sitting with no limit beats no sitting. A read that runs out of tries is `failed`.
+ * `current` reads afresh on mount and hands over nothing until that read is in, however young the cached one (#1995).
  */
 export function useReviewLimits(current = false): {
   limits: Limits | undefined;
@@ -22,7 +23,7 @@ export function useReviewLimits(current = false): {
   failed: string | null;
   retry: () => void;
 } {
-  const { data, error, isError, isFetching, isFetchedAfterMount, isStale, refetch } = useQuery({
+  const { data, error, isError, isFetching, isFetchedAfterMount, refetch } = useQuery({
     queryKey: ["cards", "limits"],
     queryFn: async (): Promise<Limits> => {
       const [note, defaults] = await Promise.all([
@@ -44,11 +45,12 @@ export function useReviewLimits(current = false): {
       return { note, defaults };
     },
     ...readRetry,
+    refetchOnMount: current ? "always" : true,
   });
   // A current read that failed for good hands over no cached answer: it may be the one the failed read was to replace (#1171).
   const unread = current && isError;
   return {
-    limits: unread || (current && isStale && !isFetchedAfterMount) ? undefined : data,
+    limits: unread || (current && !isFetchedAfterMount) ? undefined : data,
     failed: isError && !isFetching && (data === undefined || unread) ? messageOf(error) : null,
     retry: () => void refetch(),
   };
