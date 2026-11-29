@@ -340,15 +340,18 @@ describe("#2342 a reload that deletes lines and changes text below them", () => 
     expect(view.state.doc.toString()).toBe(reloaded);
   });
 
-  it("puts in the vault's text exactly, whatever the two texts", () => {
-    const lines = ["", "a", "| a | b |", "| - | - |", "| 1 | 2 |", "| 1 | 3 |", "ab"];
+  it.each([
+    [["", "a", "| a | b |", "| - | - |", "| 1 | 2 |", "| 1 | 3 |", "ab"], 14],
+    // Lines that start with each other's text, and texts long enough to reach the SPLITS cap.
+    [["", "a", "ab", "abc", "| a |", "| a | b |", "| - |", "| - | - |", "| 1 |", "| 1 | 2 |"], 30],
+  ])("puts in the vault's text exactly, whatever the two texts: %j", (lines, most) => {
     let seed = 7;
     const pick = () => {
       seed = (seed * 48271) % 2147483647;
       return seed;
     };
     const text = () =>
-      Array.from({ length: pick() % 14 }, () => lines[pick() % lines.length]).join("\n");
+      Array.from({ length: pick() % most }, () => lines[pick() % lines.length]).join("\n");
     const { container } = render(<Editor initialDoc="" preview={false} />);
     const view = viewIn(container);
     for (let run = 0; run < 400; run++) {
