@@ -58,6 +58,22 @@ test("Space g o pressed while the notes listing fails says so, opens no panel an
   expect(errors).toEqual([]);
 });
 
+test("Space g o pressed again once the notes listing loads lists the links and drops the notice", async ({
+  page,
+  stack,
+}) => {
+  const release = await loadHeld(page, stack.vault);
+  await focused(page);
+  await leader(page, "go");
+  await release(true);
+  const unread = page.getByText("The list of notes could not be read");
+  await expect(unread).toBeVisible({ timeout: 15_000 });
+  await page.unroute(NOTES);
+  await leader(page, "go");
+  await listsTheLinks(page);
+  await expect(unread).toHaveCount(0);
+});
+
 test("Space g o lists the links at once with the notes listing in and the html listing held", async ({
   page,
   stack,

@@ -113,6 +113,7 @@ export function useFinders({
       // never overwrites a note changed on disk; a failed listing says so and opens none.
       showLinksOut: async () => {
         if (panePath === undefined) return;
+        setNotice(undefined);
         await saveFirst();
         let notes: string[];
         try {
