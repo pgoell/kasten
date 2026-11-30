@@ -274,6 +274,23 @@ test("#396 A1 #488 on a desktop the list's footer names m refile, and the board'
 
 const cycle = (page: Page, words: string) =>
   page.getByRole("button", { name: `cycle ${words}`, exact: true });
+/**
+ * Taps a state button once nothing moves it. Playwright retries a moving target with a scroll, and
+ * a scroll of the list takes the question back, so the tap would ask again (#2117).
+ */
+async function tapCycle(page: Page, words: string): Promise<void> {
+  const button = cycle(page, words);
+  await expect
+    .poll(() =>
+      button.evaluate((el) => {
+        for (let at: Element | null = el; at; at = at.parentElement)
+          if (at.getAnimations().some((one) => one.playState === "running")) return false;
+        return true;
+      }),
+    )
+    .toBe(true);
+  await button.tap();
+}
 const more = (page: Page, words: string) =>
   page.getByRole("button", { name: `more for ${words}`, exact: true });
 const STATES = ["open", "doing", "review", "done", "blocked", "waiting", "rejected"];
@@ -298,30 +315,25 @@ async function quiet(page: Page, words: string): Promise<void> {
 test.describe("the list's state button by touch", () => {
   test.use(phone);
 
-  // Motion off: a fast second tap sometimes wrote nothing while the press animated (#2117).
-  test.describe("motion off", () => {
-    test.use({ reducedMotion: "reduce" });
-
-    test("the first tap asks with the state it leaves and a ?, writing nothing; the second walks the row, a review row to done, and opens no note", async ({
-      page,
-      stack,
-    }) => {
-      await vaultWith(stack.vault, { "01 Notes/Parser.md": "- [r] write the parser\n" });
-      const writes = await byTouch(page, stack.vault, false);
-      const rows = [
-        ["fix the tap", "doing", "- [/] fix the tap"],
-        ["write the parser", "done", "- [x] write the parser"],
-      ];
-      for (const [n, [words, next, walked]] of rows.entries()) {
-        await cycle(page, words).tap();
-        await asks(page, words, next);
-        expect(writes).toHaveLength(n);
-        await cycle(page, words).tap();
-        await expect.poll(() => lineOf(stack.url, words)).toContain(walked);
-        expect(writes).toHaveLength(n + 1);
-      }
-      await expect(page.locator(".cm-content:visible")).toHaveCount(0);
-    });
+  test("the first tap asks with the state it leaves and a ?, writing nothing; the second walks the row, a review row to done, and opens no note", async ({
+    page,
+    stack,
+  }) => {
+    await vaultWith(stack.vault, { "01 Notes/Parser.md": "- [r] write the parser\n" });
+    const writes = await byTouch(page, stack.vault, false);
+    const rows = [
+      ["fix the tap", "doing", "- [/] fix the tap"],
+      ["write the parser", "done", "- [x] write the parser"],
+    ];
+    for (const [n, [words, next, walked]] of rows.entries()) {
+      await tapCycle(page, words);
+      await asks(page, words, next);
+      expect(writes).toHaveLength(n);
+      await tapCycle(page, words);
+      await expect.poll(() => lineOf(stack.url, words)).toContain(walked);
+      expect(writes).toHaveLength(n + 1);
+    }
+    await expect(page.locator(".cm-content:visible")).toHaveCount(0);
   });
 
   test("the strip names the states in the order of the shifted keys, and a tap on each sets it on the one tap and shuts the strip", async ({
@@ -353,19 +365,19 @@ test.describe("the list's state button by touch", () => {
     stack,
   }) => {
     const writes = await byTouch(page, stack.vault, false);
-    await cycle(page, "fix the tap").tap();
-    await cycle(page, "ship it").tap();
+    await tapCycle(page, "fix the tap");
+    await tapCycle(page, "ship it");
     await asks(page, "ship it");
     await quiet(page, "fix the tap");
     for (const other of ["ship it", "fix the tap"]) {
-      await cycle(page, "fix the tap").tap();
+      await tapCycle(page, "fix the tap");
       await asks(page, "fix the tap");
       await more(page, other).tap();
       await quiet(page, "fix the tap");
       await more(page, other).tap();
     }
     await more(page, "fix the tap").tap();
-    await cycle(page, "ship it").tap();
+    await tapCycle(page, "ship it");
     await asks(page, "ship it");
     await expect(more(page, "fix the tap")).toHaveAttribute("aria-expanded", "false");
     await expect(strip(page, "done", "fix the tap")).toHaveCount(0);
@@ -379,10 +391,10 @@ test.describe("the list's state button by touch", () => {
     await page.clock.install();
     const writes = await byTouch(page, stack.vault, false);
     await pause(page);
-    await cycle(page, "fix the tap").tap();
+    await tapCycle(page, "fix the tap");
     await footer(page).tap();
     await quiet(page, "fix the tap");
-    await cycle(page, "fix the tap").tap();
+    await tapCycle(page, "fix the tap");
     await asks(page, "fix the tap");
     await page.clock.resume();
     await page.locator(TODO_ROW, { hasText: "ship it" }).tap();
@@ -401,7 +413,7 @@ test.describe("the list's state button by touch", () => {
     await page.clock.install();
     const writes = await byTouch(page, stack.vault, false);
     await pause(page);
-    await cycle(page, "fix the tap").tap();
+    await tapCycle(page, "fix the tap");
     await asks(page, "fix the tap");
     await page
       .locator(TODO_ROW)
@@ -413,13 +425,13 @@ test.describe("the list's state button by touch", () => {
     // A scroll event waits for a frame, and the paused clock holds frames too.
     await page.clock.runFor(100);
     await quiet(page, "fix the tap");
-    await cycle(page, "fix the tap").tap();
+    await tapCycle(page, "fix the tap");
     await asks(page, "fix the tap");
     await page.clock.runFor(3999);
     await asks(page, "fix the tap");
     await page.clock.runFor(1);
     await quiet(page, "fix the tap");
-    await cycle(page, "fix the tap").tap();
+    await tapCycle(page, "fix the tap");
     await asks(page, "fix the tap");
     expect(writes).toEqual([]);
   });
@@ -442,7 +454,7 @@ test.describe("the list's state button by touch", () => {
       });
       await expect(strip(page, "done", "feed the cat")).toHaveCount(0);
 
-      await cycle(page, "feed the cat").tap();
+      await tapCycle(page, "feed the cat");
       await asks(page, "feed the cat");
       await vaultWith(stack.vault, {
         [ERRANDS]: ERRAND_LINES.replace("fix the tap", "mend the gate"),
@@ -450,7 +462,7 @@ test.describe("the list's state button by touch", () => {
       await expect(cycle(page, "mend the gate")).toBeVisible({ timeout: 15_000 });
       await quiet(page, "mend the gate");
       await expect(cycle(page, "mend the gate").locator('svg[data-state="open"]')).toHaveCount(1);
-      await cycle(page, "mend the gate").tap();
+      await tapCycle(page, "mend the gate");
       await asks(page, "mend the gate");
       expect(writes).toEqual([]);
     });
