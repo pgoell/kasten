@@ -139,25 +139,52 @@ export function useGuardedWrites({
     [queryClient, write, focusedNote],
   );
 
+  const bookmarked = useCallback(
+    (note: string, text: string, place: Place) => {
+      // Rides the position write, not the upload: a refused write is retried on the next page,
+      // and a file dropped in from the shell is read without an upload.
+      // Type from the reader's cache, falling back to `Book` when it is empty.
+      const beside = queryClient.getQueryData<BookBeside>(["book", note]);
+      // Only over `Note` or nothing: a type set by hand is the reader's to keep.
+      const held = readField(text, "type");
+      const typed =
+        held === undefined || held === "Note"
+          ? setField(text, "type", beside === undefined ? "Book" : bookType(beside.path))
+          : text;
+      return placed(typed, place);
+    },
+    [queryClient],
+  );
+
   // Memoized, so `flush` keeps one identity: the pane commands hold it.
   const writeBookmark = useCallback(
-    (note: string, place: Place) =>
-      writePosition(note, (text) => {
-        // Rides the position write, not the upload: a refused write is retried on the next page,
-        // and a file dropped in from the shell is read without an upload.
-        // Type from the reader's cache, falling back to `Book` when it is empty.
-        const beside = queryClient.getQueryData<BookBeside>(["book", note]);
-        // Only over `Note` or nothing: a type set by hand is the reader's to keep.
-        const held = readField(text, "type");
-        const typed =
-          held === undefined || held === "Note"
-            ? setField(text, "type", beside === undefined ? "Book" : bookType(beside.path))
-            : text;
-        return placed(typed, place);
-      }),
-    [writePosition, queryClient],
+    (note: string, place: Place) => writePosition(note, (text) => bookmarked(note, text, place)),
+    [writePosition, bookmarked],
   );
-  const { moved, flush, cancel } = useBookmark(writeBookmark);
+
+  /**
+   * The bookmark as the page is hidden: one keepalive PUT over the text this page last held, so a
+   * note changed since is refused. With no text held, the ordinary read and write.
+   */
+  const leaveBookmark = useCallback(
+    async (note: string, place: Place): Promise<boolean> => {
+      const focused = focusedNote.current;
+      if (focused.path === note || focused.isWriting(note)) return false;
+      const text = queryClient.getQueryData<string>(["note", note]);
+      if (text === undefined) return writeBookmark(note, place);
+      try {
+        const written = await saveNote(note, bookmarked(note, text, place), true, noteBase(text));
+        queryClient.setQueryData(["note", note], written.content);
+        return true;
+      } catch (error) {
+        // Refused over a newer text, or the request died with the page.
+        if (error instanceof ChangedOnDisk || error instanceof TypeError) return false;
+        throw error;
+      }
+    },
+    [focusedNote, queryClient, writeBookmark, bookmarked],
+  );
+  const { moved, flush, cancel } = useBookmark(writeBookmark, leaveBookmark);
 
   /**
    * Keeps a video's position: the focused note takes it in its buffer, others are written direct.

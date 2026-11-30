@@ -98,8 +98,11 @@ suffix is neither of the two is turned down there as well, before anything goes
 out. There is no way back out from the app: nothing here deletes a book.
 
 Opening a book again puts you back on the page you stopped at. The place is one
-line in the note's own block, `reading:`, written a minute after the last page
-turn and whenever you close the reader.
+line in the note's own block, `reading:`, written a minute after the first page
+turn since the last write, whenever you close the reader, and as the page is
+hidden: a phone switching apps, the screen locking, or the tab closing. Coming
+back to a reader left open, it moves to the place another device wrote in the
+meantime, unless you turned a page first.
 [How it keeps your place](/explanation/books-in-the-vault/highlights-and-place.md#how-it-keeps-your-place)
 says what that line costs.
 

@@ -131,6 +131,9 @@ export function useBookView(o: {
     let renderer: FoliateView["renderer"];
     /** Where the reader was last reported to be, which the first move is not. */
     let last: string | undefined;
+    /** The note's `reading:` as this view last read it, and every place this view reported. */
+    let disk: string | undefined;
+    const reported = new Set<string>();
 
     function onRelocate(event: Event) {
       const { reason, index, range } = (
@@ -154,8 +157,32 @@ export function useBookView(o: {
       last = cfi;
       // The first move is init's own navigation, not a turn.
       // Reporting it would write the note on every open.
-      if (!first) onMovedRef.current(placeOf(view, cfi));
+      if (first) return;
+      reported.add(cfi);
+      onMovedRef.current(placeOf(view, cfi));
     }
+
+    /** Coming back to the page, follow a place another device wrote since this view last read the note. */
+    async function catchUp() {
+      if (document.visibilityState !== "visible" || !ready.current) return;
+      const at = last;
+      const text = await fetchNote(note).then(
+        (held) => held,
+        () => undefined,
+      );
+      if (cancelled || text === undefined) return;
+      const cfi = readField(text, "reading");
+      const elsewhere = cfi !== undefined && cfi !== disk && !reported.has(cfi);
+      disk = cfi;
+      // A page turned while the read was out is the reader's choice, and it stands.
+      if (!elsewhere || last !== at) return;
+      await view.goTo(cfi).catch((error_: unknown) => {
+        // A cfi this edition has not got leaves the reader where they were.
+        if (!isError(error_)) throw error_;
+      });
+    }
+    const onVisible = () => void catchUp();
+    document.addEventListener("visibilitychange", onVisible);
 
     // View.open takes a File and makes the book, so kasten imports only the module.
     // Built here: a hoisted function body does not see the guard's narrowing of beside.
@@ -186,6 +213,7 @@ export function useBookView(o: {
         (held) => held,
         () => "",
       );
+      disk = readField(text, "reading");
       // On the renderer: the view's relocate drops `reason`, and a resize re-render would
       // then look like a page turn (view.js:329-337, paginator.js:430).
       renderer = view.renderer;
@@ -216,6 +244,7 @@ export function useBookView(o: {
     return () => {
       cancelled = true;
       retheme();
+      document.removeEventListener("visibilitychange", onVisible);
       view.removeEventListener("create-overlay", onOverlay);
       renderer?.removeEventListener("relocate", onRelocate);
       pages.dispose();

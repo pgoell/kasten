@@ -465,6 +465,24 @@ describe("a reader when the vault moves under it", () => {
       );
     });
 
+    it("writes the place as one keepalive over the note it holds when the page is hidden", async () => {
+      const app = await reading();
+      turnedTo(PLACE);
+      await waited();
+      FakeView.cfis[2] = ELSEWHERE;
+      turn();
+
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+      act(() => void document.dispatchEvent(new Event("visibilitychange")));
+      await settle();
+
+      const last = saveNote.mock.calls.at(-1);
+      expect(last?.[1]).toContain(`reading: ${ELSEWHERE}`);
+      expect(last?.slice(2)).toEqual([true, noteBase(saveNote.mock.calls[0]?.[1])]);
+      expect(app.cached(LIT)).toBe(last?.[1]);
+      vi.restoreAllMocks();
+    });
+
     /** The note as the vault holds it, with the block the case is about. */
     function held(...block: string[]): string {
       return [...(block.length === 0 ? [] : ["---", ...block, "---"]), "# DDIA"].join("\n");

@@ -19,13 +19,19 @@ const NOTE = "20 Literature/DDIA.md";
 function renderBookmark() {
   const write = vi.fn<(note: string, cfi: string) => Promise<boolean>>();
   write.mockResolvedValue(true);
+  const leave = vi.fn<(note: string, cfi: string) => Promise<boolean>>();
+  leave.mockResolvedValue(true);
   // The cfi alone reaches `write`, which is what the wait keys on.
   const { result, unmount } = renderHook(() =>
-    useBookmark((note, place) => write(note, place.cfi)),
+    useBookmark(
+      (note, place) => write(note, place.cfi),
+      (note, place) => leave(note, place.cfi),
+    ),
   );
 
   return {
     write,
+    leave,
     moved: (note: string, cfi: string) =>
       act(() => result.current.moved(note, { cfi, progress: null, author: undefined })),
     flush: (note: string) =>
@@ -52,6 +58,14 @@ function heldWrite(write: ReturnType<typeof renderBookmark>["write"]) {
   return { finish: (took = true) => act(async () => settle?.(took)) };
 }
 
+/** The page going to the background, as a phone switching apps sends it. */
+function hide() {
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+}
+
 /** Let `ms` of the wait pass, and let whatever it started settle. */
 async function tick(ms: number) {
   await act(async () => {
@@ -67,9 +81,10 @@ describe("useBookmark", () => {
   afterEach(() => {
     cleanup();
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
-  it("writes nothing until the reading has stopped for a minute", async () => {
+  it("writes a minute after the first turn", async () => {
     const bookmark = renderBookmark();
 
     bookmark.moved(NOTE, "cfi-a");
@@ -81,19 +96,71 @@ describe("useBookmark", () => {
     expect(bookmark.write).toHaveBeenCalledWith(NOTE, "cfi-a");
   });
 
-  it("starts the wait again on the next page turn", async () => {
+  it("writes the latest turn once the minute is up, however often the reader turns", async () => {
+    // A scrolled book relocates every few seconds. A wait that started again on each turn
+    // wrote nothing for as long as the reading went on.
     const bookmark = renderBookmark();
 
     bookmark.moved(NOTE, "cfi-a");
-    await tick(WAIT / 2);
-    bookmark.moved(NOTE, "cfi-b");
-    await tick(WAIT / 2);
+    for (let second = 5; second < 60; second += 5) {
+      await tick(5_000);
+      bookmark.moved(NOTE, `cfi-${second}`);
+    }
     expect(bookmark.write).not.toHaveBeenCalled();
 
-    await tick(WAIT / 2);
+    await tick(5_000);
 
     expect(bookmark.write).toHaveBeenCalledOnce();
-    expect(bookmark.write).toHaveBeenCalledWith(NOTE, "cfi-b");
+    expect(bookmark.write).toHaveBeenCalledWith(NOTE, "cfi-55");
+  });
+
+  it("writes through `leave` at once when the page is hidden", async () => {
+    const bookmark = renderBookmark();
+    bookmark.moved(NOTE, "cfi-a");
+
+    hide();
+    await tick(WAIT);
+
+    expect(bookmark.leave).toHaveBeenCalledOnce();
+    expect(bookmark.leave).toHaveBeenCalledWith(NOTE, "cfi-a");
+    expect(bookmark.write).not.toHaveBeenCalled();
+  });
+
+  it("writes on pagehide, and once when the page is also hidden", async () => {
+    const bookmark = renderBookmark();
+    bookmark.moved(NOTE, "cfi-a");
+
+    hide();
+    act(() => {
+      window.dispatchEvent(new Event("pagehide"));
+    });
+    await act(async () => {});
+
+    expect(bookmark.leave).toHaveBeenCalledOnce();
+  });
+
+  it("sends nothing on hide while a write of its own is out, and keeps the wait for the next turn", async () => {
+    const bookmark = renderBookmark();
+    const held = heldWrite(bookmark.write);
+
+    bookmark.moved(NOTE, "cfi-a");
+    await tick(WAIT);
+    bookmark.moved(NOTE, "cfi-b");
+    hide();
+    expect(bookmark.leave).not.toHaveBeenCalled();
+    await held.finish();
+
+    await tick(WAIT);
+
+    expect(bookmark.write).toHaveBeenLastCalledWith(NOTE, "cfi-b");
+  });
+
+  it("sends nothing on a hide with nothing waiting", async () => {
+    const bookmark = renderBookmark();
+
+    hide();
+
+    expect(bookmark.leave).not.toHaveBeenCalled();
   });
 
   it("writes at once on a flush", async () => {
