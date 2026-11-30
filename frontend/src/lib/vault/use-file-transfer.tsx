@@ -119,7 +119,7 @@ export function useFileTransfer({
       }
 
       // The listing event does not refresh the book query, so invalidate it here.
-      void queryClient.invalidateQueries({ queryKey: ["book", filed.note] });
+      void readAfresh(queryClient, ["book", filed.note]);
 
       const made = (data ?? []).includes(filed.note)
         ? null

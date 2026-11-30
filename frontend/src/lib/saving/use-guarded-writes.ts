@@ -202,7 +202,7 @@ export function useGuardedWrites({
           return null;
         }
 
-        void queryClient.invalidateQueries({ queryKey: ["note", note] });
+        void readAfresh(queryClient, ["note", note]);
         return id;
       }),
     [queryClient, write, setNotice],
@@ -273,13 +273,13 @@ export function useGuardedWrites({
           written = await saveNote(note, text, false, noteBase(against), from);
         } catch (error) {
           if (!(error instanceof ChangedOnDisk)) return "The change was not restored";
-          void queryClient.invalidateQueries({ queryKey: ["note", note] });
+          void readAfresh(queryClient, ["note", note]);
           return "The note changed since this diff was drawn";
         }
 
         queryClient.setQueryData(["note", note], written.content);
         // The restore is a jj change of its own, to go at the top of the list.
-        void queryClient.invalidateQueries({ queryKey: ["note", note, "history"] });
+        void readAfresh(queryClient, ["note", note, "history"]);
         return null;
       }),
     [queryClient, write, focusedNote],
