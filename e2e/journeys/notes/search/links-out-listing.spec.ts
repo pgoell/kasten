@@ -163,3 +163,65 @@ test("a note made while the notes listing's first read is on its way shows in th
 
   await expect(page.getByRole("button", { name: "Plans", exact: true })).toBeVisible();
 });
+
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+/**
+ * Holds the page's sight of the first `listing` read, which the vault has already answered, writes
+ * `notes` from outside, and lets the read through once the page has heard an event naming `heard` (#2386).
+ */
+async function writtenDuringFirstRead(
+  page: Page,
+  vault: string,
+  listing: RegExp,
+  notes: Record<string, string | Buffer>,
+  heard: string,
+): Promise<void> {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  let read = () => {};
+  const fetched = new Promise<void>((resolve) => (read = resolve));
+  await page.route(
+    listing,
+    async (route) => {
+      const response = await route.fetch();
+      read();
+      await gate;
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
+  const events = await recordEvents(page);
+  await vaultWith(vault, { "Links.md": LINKS });
+  await page.goto("/?note=Links.md");
+  await fetched;
+  await focused(page);
+  await vaultWith(vault, notes);
+  await expect.poll(events).toContain(heard);
+  release();
+}
+
+test("a note written from outside while the notes listing's first read is on its way shows in the file tree (#2386)", async ({
+  page,
+  stack,
+}) => {
+  await writtenDuringFirstRead(
+    page,
+    stack.vault,
+    NOTES,
+    { "Outside.md": "# Outside\n" },
+    "Outside.md",
+  );
+  await expect(page.getByRole("button", { name: "Outside", exact: true })).toBeVisible();
+});
+
+test("an image written from outside while the image listing's first read is on its way shows in the file tree (#2386)", async ({
+  page,
+  stack,
+}) => {
+  await writtenDuringFirstRead(page, stack.vault, /\/api\/images$/, { "pic.png": PNG }, "listing");
+  await expect(page.getByRole("button", { name: "pic.png", exact: true })).toBeVisible();
+});

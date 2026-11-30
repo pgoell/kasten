@@ -292,8 +292,9 @@ describe("while a press runs, no event asks for the todos: the press's end does 
   });
 });
 
-/** The todo reads sent when `events` land (a step runs in between) while the first read is out, then every read lets go; `held` false lets the first go before. */
-async function todoReads(
+/** The reads of `list` sent when `events` land (a step runs in between) while the first read is out, then every read lets go; `held` false lets the first go before. */
+async function listReads(
+  list: string,
   events: (VaultEvent | ((settle: () => Promise<void>) => unknown))[],
   held = true,
 ) {
@@ -305,9 +306,7 @@ async function todoReads(
     reads += 1;
     return new Promise<number>((resolve) => out.push(() => resolve(reads)));
   };
-  const stop = new QueryObserver(client, { queryKey: ["todos", "pane"], queryFn }).subscribe(
-    () => {},
-  );
+  const stop = new QueryObserver(client, { queryKey: [list, "pane"], queryFn }).subscribe(() => {});
   render(
     <QueryClientProvider client={client}>
       <Route />
@@ -337,11 +336,40 @@ describe("an event while a todo read is out asks once more when it lands, as tha
     ["three events, one read more", [todos, written("a.md"), todos], 2],
     ["no event", [], 1],
   ] as const)("%s", async (_name, events, reads) => {
-    expect(await todoReads([...events])).toBe(reads);
+    expect(await listReads("todos", [...events])).toBe(reads);
   });
 
   it("with no read out, an event asks at once", async () => {
-    expect(await todoReads([todos], false)).toBe(2);
+    expect(await listReads("todos", [todos], false)).toBe(2);
+  });
+});
+
+describe("an event while a list's read is out asks once more when it lands, as that read may predate the write (#2386)", () => {
+  const listing: VaultEvent = { path: "", change: "listing", digest: null };
+  // Each list with an event that marks it stale.
+  const lists: [string, VaultEvent][] = [
+    ["files", written("new.md")],
+    ["tags", written("a.md")],
+    ["library", written("a.md")],
+    ["graph", written("a.md")],
+    ["images", listing],
+    ["html", listing],
+    ["assets", listing],
+    ["log", written(DAILY)],
+    ["written-notes", written("a.md")],
+    ["model-use", written(MODEL())],
+  ];
+  it.each(lists)("%s", async (list, event) => {
+    expect({
+      one: await listReads(list, [event]),
+      three: await listReads(list, [event, event, event]),
+      none: await listReads(list, []),
+      idle: await listReads(list, [event], false),
+    }).toEqual({ one: 2, three: 2, none: 1, idle: 2 });
+  });
+
+  it("the stream's open joins the first files read, so a page load reads the listing once", async () => {
+    expect(await listReads("files", [() => FakeStream.last?.onopen?.()])).toBe(1);
   });
 });
 
@@ -359,7 +387,7 @@ describe("a press's own todos event asks nothing, before or after its end read i
     ["a refused press, then a write from elsewhere", [pressed(false), todos], 2],
     ["its echo and a write from elsewhere, both after its end", [pressed(true), todos, todos], 2],
   ] as const)("%s", async (_name, events, reads) => {
-    expect(await todoReads([...events])).toBe(reads);
+    expect(await listReads("todos", [...events])).toBe(reads);
   });
 
   it("a stream opened afresh owes no echo, so a later event asks", async () => {
@@ -367,7 +395,7 @@ describe("a press's own todos event asks nothing, before or after its end read i
       FakeStream.last?.onopen?.();
       await settle();
     };
-    expect(await todoReads([pressed(true), reopen, todos], false)).toBe(3);
+    expect(await listReads("todos", [pressed(true), reopen, todos], false)).toBe(3);
   });
 
   it("a press running when a stream opens afresh owes no echo once it ends, so a later event asks", async () => {
@@ -375,7 +403,7 @@ describe("a press's own todos event asks nothing, before or after its end read i
       FakeStream.last?.onopen?.();
       await settle();
     };
-    expect(await todoReads([begin, reopen, end(true), todos], false)).toBe(2);
+    expect(await listReads("todos", [begin, reopen, end(true), todos], false)).toBe(2);
   });
 
   it("a press begun after a reopen and ended first leaves the older press owing no echo", () => {

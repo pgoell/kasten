@@ -27,19 +27,32 @@ function dailySet(paths: string[] | undefined): string | undefined {
     .join("\n");
 }
 
-/** The clients waiting for a todo read that is out to land, so each asks once more however many events came. */
-const askAfterRead = new WeakSet<QueryClient>();
+/** Per client, the lists waiting for a read that is out to land, so each asks once more however many events came. */
+const askAfterRead = new WeakMap<QueryClient, Set<string>>();
 
-/** Ask for the todos again once no read of them is out: one sent before a write lacks it (#2273). */
-function askAgain(queryClient: QueryClient): void {
-  if (askAfterRead.has(queryClient)) return;
-  askAfterRead.add(queryClient);
+/** Runs `ask` once no read of `list` is out: one sent before a write lacks it (#2273, #2386). */
+function askAgain(queryClient: QueryClient, list: string, ask: () => void): void {
+  const waiting = askAfterRead.get(queryClient) ?? new Set<string>();
+  askAfterRead.set(queryClient, waiting);
+  if (waiting.has(list)) return;
+  waiting.add(list);
   const unsubscribe = queryClient.getQueryCache().subscribe(() => {
-    if (queryClient.isFetching({ queryKey: ["todos"] }) > 0) return;
+    if (queryClient.isFetching({ queryKey: [list] }) > 0) return;
     unsubscribe();
-    askAfterRead.delete(queryClient);
-    refreshTodos(queryClient);
+    waiting.delete(list);
+    ask();
   });
+}
+
+/**
+ * Marks a list stale and asks for it again. A read already out joins the ask (cancelRefetch off)
+ * and may predate the write, so the list is asked once more when it lands (#2386).
+ */
+function reread(queryClient: QueryClient, list: string): void {
+  if (queryClient.isFetching({ queryKey: [list] }) > 0) {
+    askAgain(queryClient, list, () => reread(queryClient, list));
+  }
+  queryClient.invalidateQueries({ queryKey: [list] }, { cancelRefetch: false });
 }
 
 /**
@@ -49,7 +62,8 @@ function askAgain(queryClient: QueryClient): void {
 function refreshTodos(queryClient: QueryClient, fresh = false): void {
   if (pressRunning()) return;
   // A read already out joins this ask and may predate the write, so ask again when it lands (#2273).
-  if (!fresh && queryClient.isFetching({ queryKey: ["todos"] }) > 0) askAgain(queryClient);
+  if (!fresh && queryClient.isFetching({ queryKey: ["todos"] }) > 0)
+    askAgain(queryClient, "todos", () => refreshTodos(queryClient));
   queryClient.invalidateQueries({ queryKey: ["todos"] }, { cancelRefetch: fresh });
 }
 
@@ -92,22 +106,22 @@ function refreshWritten(
   // Todos reach the pane without a reload.
   refreshTodos(queryClient);
   // Any write can move a link, so the graph asks again; background graphs just go stale.
-  queryClient.invalidateQueries({ queryKey: ["graph"] }, { cancelRefetch: false });
+  reread(queryClient, "graph");
 }
 
 /** The caches keyed on a written or removed note's path, so other autosaves walk nothing. */
 function refreshByPath(queryClient: QueryClient, path: string): void {
   // The log's totals come from daily notes, its kinds and goals from log.md.
   if (dailyDate(path) !== null || path === LOG_NOTE) {
-    queryClient.invalidateQueries({ queryKey: ["log"] }, { cancelRefetch: false });
+    reread(queryClient, "log");
   }
   // Review notes carry tags and projects other notes change. Yearly and weekly are skipped.
   if (yearlyYear(path) === null && weeklyWeek(path) === null) {
-    queryClient.invalidateQueries({ queryKey: ["written-notes"] }, { cancelRefetch: false });
+    reread(queryClient, "written-notes");
   }
   // The collector writes monthly notes from outside kasten; only the watcher sees them change.
   if (path.startsWith(`${MODEL_USE_FOLDER}/`)) {
-    queryClient.invalidateQueries({ queryKey: ["model-use"] }, { cancelRefetch: false });
+    reread(queryClient, "model-use");
   }
 }
 
@@ -154,15 +168,15 @@ function onVaultEvent(
   // Only a `listing` changes images (a paste, a dropped file, a folder move, a book).
   // Keyed on the kind, so an autosaving vault does not walk twice per save.
   if (event.change === "listing") {
-    queryClient.invalidateQueries({ queryKey: ["images"] }, { cancelRefetch: false });
-    queryClient.invalidateQueries({ queryKey: ["html"] }, { cancelRefetch: false });
-    queryClient.invalidateQueries({ queryKey: ["assets"] }, { cancelRefetch: false });
+    reread(queryClient, "images");
+    reread(queryClient, "html");
+    reread(queryClient, "assets");
   }
 
   // Any write can add a tag, even one the early return skips. One rg pass is the price.
-  queryClient.invalidateQueries({ queryKey: ["tags"] }, { cancelRefetch: false });
+  reread(queryClient, "tags");
   // A book's row is read off its note, and a page turn writes it; only an open library refetches.
-  queryClient.invalidateQueries({ queryKey: ["library"] }, { cancelRefetch: false });
+  reread(queryClient, "library");
 
   if (event.change === "written" || event.change === "removed") {
     refreshByPath(queryClient, event.path);
@@ -171,7 +185,7 @@ function onVaultEvent(
   if (event.path === LOG_NOTE) refreshLogNote(queryClient, event.change);
 
   if (event.change === "written" && paths?.includes(event.path)) return;
-  queryClient.invalidateQueries({ queryKey: ["files"] }, { cancelRefetch: false });
+  reread(queryClient, "files");
 }
 
 /** Keeps the caches the route reads in step with the vault, over the page's event stream. */
@@ -191,13 +205,13 @@ export function useVaultEvents(focusedNote: RefObject<FocusedNote>, onDeclined: 
       const answer = cacheEvent.query.state.data as string[] | undefined;
       const next = dailySet(answer);
       if (dailies !== undefined && next !== dailies) {
-        queryClient.invalidateQueries({ queryKey: ["log"] }, { cancelRefetch: false });
+        reread(queryClient, "log");
       }
       dailies = next;
       const nowListed = listingOf(answer);
       if (listed !== undefined && nowListed !== listed) {
-        queryClient.invalidateQueries({ queryKey: ["written"] }, { cancelRefetch: false });
-        queryClient.invalidateQueries({ queryKey: ["written-notes"] }, { cancelRefetch: false });
+        reread(queryClient, "written");
+        reread(queryClient, "written-notes");
       }
       listed = nowListed;
     });
