@@ -47,6 +47,9 @@ function localTime(moment: Date): string {
   return `${local}${offset < 0 ? "-" : "+"}${pad(offset / 60)}:${pad(offset % 60)}`;
 }
 
+/** Under the 64 KiB a browser lets a keepalive request's body carry, with room for the other fields. */
+const KEEPALIVE_BYTES = 60_000;
+
 type FocusedWriting = {
   path: string | undefined;
   isWriting: (note: string) => boolean;
@@ -183,7 +186,11 @@ export function useGuardedWrites({
       if (text === undefined) return;
       const next = setWatched(text, id, seconds);
       if (next === text) return;
-      void saveNote(note, next, true, noteBase(text)).then(
+      const base = noteBase(text);
+      // A browser refuses a keepalive body past 64 KiB; sent plain, a hide the page survives still writes (#2389).
+      const fits =
+        new TextEncoder().encode(JSON.stringify({ content: next, base })).length < KEEPALIVE_BYTES;
+      void saveNote(note, next, fits, base).then(
         (written) => {
           // The page stayed: as `keepPosition` on landing, so no older mark puts its second back.
           queryClient.setQueryData(["note", note], written.content);

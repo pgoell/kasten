@@ -76,7 +76,18 @@ watching: {iDulhoQ2pro: 77, TQQlZhbC5ps: 118}
 Written whenever the player stops and when its pane closes (`<leader>q`, a tap
 on the palette's close, the tab's ×), and read when it opens, so `<leader>gv`
 tomorrow starts where you stopped today. A close writes into the note's editor
-when that note is open, so text typed and not yet saved stays. Keyed by the video's own id and not by
+when that note is open, so text typed and not yet saved stays.
+
+A playing video also writes its second as the page goes: a reload, a closed
+browser tab, or a phone sending the page to the background. That write is one
+request the browser sends after the page has gone, built on the note as this
+page last read it, so a note changed since is left as it is. It writes nothing
+while the video's note holds unsaved typed text, so that text's own save goes
+through. A reload brings the pane back before the write lands, so a player not
+yet played or moved takes a second written after it opened. A note over 64 KiB
+keeps its second on a reload or a closed tab only from the last pause (#2389).
+
+Keyed by the video's own id and not by
 where the link sits, so reordering the note moves nothing and two lectures in
 one note cannot overwrite each other. A video wound back to the start, or played
 to its end, drops out of the mapping rather than storing a zero, so it opens at

@@ -188,6 +188,20 @@ test("#2202 a hide the page survives writes the second, and typing after it save
   expect(blocked).toEqual([]);
 });
 
+test("#2389 a hide the page survives writes the second into a note over the keepalive cap", async ({
+  page,
+  stack,
+}) => {
+  const blocked = await fakeYouTube(page);
+  // Past 64 KiB, which a browser refuses as a keepalive body.
+  const big = `${talkNote}\n${"A long transcript line.\n".repeat(3_500)}`;
+  const video = await watchBeside(page, stack.vault, talk, big);
+  await playTo(video, 42);
+  await hide(page);
+  await watching(stack.vault, `${LINKED}: 42`);
+  expect(blocked).toEqual([]);
+});
+
 for (const how of ["ended", "moved to a suggested video"]) {
   test(`#2202 a player that ${how} writes nothing on hide`, async ({ page, stack }) => {
     const blocked = await fakeYouTube(page);
