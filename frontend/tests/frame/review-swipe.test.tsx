@@ -72,6 +72,16 @@ afterEach(async () => {
   await page.viewport(414, 896);
 });
 
+// A write waits on the note's hash, whose worker starts cold on a sitting's first write and slowly on a
+// loaded box (#2349), so a write poll gets more than vitest's 1 s.
+const PATIENCE = { timeout: 10_000 };
+
+/** The one write a grade makes, waited for, so it cannot land in the next test's mock. */
+async function written(): Promise<string | undefined> {
+  await expect.poll(() => writes.mock.calls.length, PATIENCE).toBe(1);
+  return writes.mock.calls[0]?.[1];
+}
+
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
 /** Frames until `ms` has passed, so a finger can hold still for real time. */
@@ -187,8 +197,7 @@ it("a swipe right past 38 % grades the card Good and shows the next", async () =
   await slide(cardOf(screen), 260, 6);
 
   const good = nextFsrs(null, "good", readClock(new Date()).date);
-  await expect.poll(() => writes.mock.calls.length).toBe(1);
-  expect(writes.mock.calls[0]?.[1]).toContain(fsrs(good));
+  expect(await written()).toContain(fsrs(good));
   await expect.poll(() => cardOf(screen).textContent).toContain(S3);
 });
 
@@ -198,8 +207,7 @@ it("a swipe left past 38 % grades the card Again", async () => {
   await slide(cardOf(screen), -260, 6);
 
   const again = nextFsrs(null, "again", readClock(new Date()).date);
-  await expect.poll(() => writes.mock.calls.length).toBe(1);
-  expect(writes.mock.calls[0]?.[1]).toContain(fsrs(again));
+  expect(await written()).toContain(fsrs(again));
   // Again sends the card to the back of the queue, so the second card comes up.
   await expect.poll(() => cardOf(screen).textContent).toContain(S3);
 });
@@ -250,6 +258,7 @@ it("after a swipe the screen does not move sideways", async () => {
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
     document.documentElement.clientWidth,
   );
+  await written();
 });
 
 it("the card claims the vertical pan and keeps sideways overscroll in", async () => {
@@ -270,8 +279,8 @@ it("with reduced motion a swipe past 38 % grades at once", async () => {
   await nextFrame();
   await nextFrame();
 
-  expect(writes).toHaveBeenCalledTimes(1);
-  await expect.poll(() => cardOf(screen).textContent).toContain(S3);
+  expect(cardOf(screen).textContent).toContain(S3);
+  await written();
 });
 
 it("A8 the grade buttons are 64 px high on touch, a thumb's 44 at least", async () => {
