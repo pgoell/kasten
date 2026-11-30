@@ -219,12 +219,17 @@ export function TodoPane({
       };
     },
   });
-  // What `j` and `k` walk: the groups, and the Done this week rows once their
-  // fold is open. A folded row is not on screen, so the cursor does not stop on it.
-  const rows = useMemo(
-    () => (doneOpen ? [...groupRows, ...foldRows] : groupRows),
-    [groupRows, doneOpen, foldRows],
+  const all = useMemo(() => [...groupRows, ...foldRows], [groupRows, foldRows]);
+  // An open edit stays on its todo when a redraw moves it, or closes keeping its text in the notice (#2087, #2257).
+  const { edited, shown } = followed(
+    editing,
+    all.map((row) => row.hit),
   );
+  // Into Done this week, held open and deaf to taps while the edit is in it: Obsidian keeps its line in view (#2089).
+  const inFold = foldRows.some((row) => row.hit === edited);
+  const open = doneOpen || inFold;
+  // What `j` and `k` walk: a folded row is not on screen, so the cursor does not stop on it.
+  const rows = open ? all : groupRows;
   const armed = useArmed(useMemo(() => rows.map((row) => row.hit), [rows]));
 
   // Narrowing the list can strand the cursor past the end of it.
@@ -233,11 +238,6 @@ export function TodoPane({
   const cursorKey = at === undefined ? "" : rowKey(at.hit);
   drawn.current = { rows, cursor, open: groupRows.length };
 
-  // An open edit stays on its todo when a redraw moves it, or closes keeping its text in the notice (#2087, #2257).
-  const { edited, shown } = followed(
-    editing,
-    rows.map((row) => row.hit),
-  );
   if (editing !== null && edited && rowKey(edited) !== editing.key) {
     setEditing({ ...editing, key: rowKey(edited) });
   }
@@ -544,8 +544,8 @@ export function TodoPane({
           onCycle={onCycle}
           actions={actions}
           doneWeek={foldRows}
-          doneOpen={doneOpen}
-          onDoneFold={() => setDoneOpen(!doneOpen)}
+          doneOpen={open}
+          onDoneFold={() => inFold || setDoneOpen(!doneOpen)}
         />
       )}
 
