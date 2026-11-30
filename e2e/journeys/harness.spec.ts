@@ -35,9 +35,8 @@ for (const name of ["first", "second"]) {
   });
 }
 
-test("a forked backend starts in under three quarters of a cold one's time, and stops whole", async ({
-  warm,
-}) => {
+test("a forked backend imports none of its libraries again, and stops whole", async ({ warm }) => {
+  const log: string[] = [];
   const startup = async (start: (dir: string, env: Record<string, string>) => Backend) => {
     const dir = await mkdtemp(join(tmpdir(), "kasten-e2e-"));
     await cp(fixtureVault, join(dir, "vault"), { recursive: true });
@@ -46,7 +45,7 @@ test("a forked backend starts in under three quarters of a cold one's time, and 
     const began = performance.now();
     const backend = start(dir, backendEnv(dir, db));
     try {
-      await listening(backend, []);
+      await listening(backend, log);
       return performance.now() - began;
     } finally {
       await stop(backend);
@@ -61,12 +60,13 @@ test("a forked backend starts in under three quarters of a cold one's time, and 
       detached: true,
       env: { ...process.env, ...env },
     });
-  // The best of two each, since the other workers' journeys load the box unevenly.
-  const cold = Math.min(await startup(coldStart), await startup(coldStart));
+  const cold = await startup(coldStart);
   const forkStart = (dir: string, env: Record<string, string>) => fork(warm, dir, env);
-  const forked = Math.min(await startup(forkStart), await startup(forkStart));
+  log.length = 0;
+  const forked = await startup(forkStart);
+  // Logged only: the other workers' load moves both times (#2392).
   console.log(`backend start: cold ${Math.round(cold)} ms, forked ${Math.round(forked)} ms`);
-  expect(forked).toBeLessThan(cold * 0.75);
+  expect(log.join("")).toContain("imported after the fork: none\n");
 });
 
 test("a forked backend reads its settings from its own test's env", async ({ warm }) => {

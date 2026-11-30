@@ -38,6 +38,27 @@ interface Conflict {
   puts: () => number;
 }
 
+/** Counts each event about Welcome the page's stream handler has run, on `window.welcomeEvents`. */
+function countWelcomeEvents() {
+  const counted = window as unknown as { welcomeEvents: number };
+  counted.welcomeEvents = 0;
+  const Real = window.EventSource;
+  window.EventSource = class extends Real {
+    set onmessage(handler: ((message: MessageEvent) => void) | null) {
+      super.onmessage = (message: MessageEvent) => {
+        handler?.call(this, message);
+        if (String(message.data).includes('"Welcome.md"')) counted.welcomeEvents += 1;
+      };
+    }
+    get onmessage() {
+      return super.onmessage;
+    }
+  };
+}
+
+const welcomeEvents = (page: Page) =>
+  page.evaluate(() => (window as unknown as { welcomeEvents: number }).welcomeEvents);
+
 /**
  * Welcome typed into, its write held while somebody else writes the file, then let through
  * so the vault refuses it over its base. `first` runs on the open note before the typing.
@@ -55,9 +76,13 @@ export async function conflicted(
   });
   let puts = 0;
   let mine = "";
+  let released = false;
+  let readsAfter = 0;
+  await page.addInitScript(countWelcomeEvents);
   await page.route(
     (url) => decodeURIComponent(url.pathname) === "/api/files/Welcome.md",
     async (route) => {
+      if (route.request().method() === "GET" && released) readsAfter += 1;
       if (route.request().method() !== "PUT") return route.fallback();
       puts += 1;
       if (puts === 1) mine = route.request().postDataJSON().content;
@@ -76,7 +101,11 @@ export async function conflicted(
     await page.keyboard.type("\ntyped here");
   }
   await expect.poll(() => puts).toBeGreaterThan(0);
+  const events = await welcomeEvents(page);
   await outside(welcomeFile(vault));
+  // The stream's event lands before the refusal, as on a quick box: a runner's late one sent reads after the return (#2395).
+  await expect.poll(() => welcomeEvents(page), { timeout: 15_000 }).toBeGreaterThan(events);
+  released = true;
   release();
   await expect
     .poll(async () => [await sign(page).getAttribute("aria-label"), await welcome(vault)], {
@@ -84,6 +113,8 @@ export async function conflicted(
     })
     .toEqual(["Changed on disk", OUTSIDE]);
   await expect(typed(page)).toHaveCount(1);
+  // The conflict's own read of the vault's side, the last read the outside write causes.
+  await expect.poll(() => readsAfter).toBeGreaterThan(0);
   return { mine, puts: () => puts };
 }
 
