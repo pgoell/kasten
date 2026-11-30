@@ -108,7 +108,7 @@ dev = [
     "pytest-split>=0.10",
     "pytest-xdist>=3.8",
     "ruff>=0.17.6",
-    "ty>=0.0.107",
+    "ty>=0.0.112",
 ]
 
 # Each contract's name is what lint-imports prints on failure, so it states the rule and the fix.
