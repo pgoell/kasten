@@ -64,7 +64,7 @@ test("a forked backend imports none of its libraries again, and stops whole", as
   const forkStart = (dir: string, env: Record<string, string>) => fork(warm, dir, env);
   log.length = 0;
   const forked = await startup(forkStart);
-  // No time bound: the other workers load a runner unevenly, and 0.754 crossed 0.75 (#2392).
+  // Logged only: the other workers' load moves both times (#2392).
   console.log(`backend start: cold ${Math.round(cold)} ms, forked ${Math.round(forked)} ms`);
   expect(log.join("")).toContain("imported after the fork: none\n");
 });

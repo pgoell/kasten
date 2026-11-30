@@ -114,8 +114,7 @@ def _serve(conn: socket.socket, request: dict, fds: list[int]) -> None:
         loaded = set(sys.modules)
         import kasten_backend.main  # noqa: F401, PLC0415
 
-        # harness.spec.ts reads this as the proof a fork skips the import, which a time bound
-        # could not give on a busy runner (#2392).
+        # harness.spec.ts asserts this is none (#2392).
         again = sorted(name for name in sys.modules if name not in loaded and not _own(name))
         print(f"imported after the fork: {' '.join(again) or 'none'}")
         uvicorn.run("kasten_backend.main:app", host="127.0.0.1", port=0)
