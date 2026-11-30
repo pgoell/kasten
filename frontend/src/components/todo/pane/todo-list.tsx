@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { TodoMore } from "@/components/todo/pane/todo-more";
 import { TodoRow } from "@/components/todo/pane/todo-row";
 import { TodoHints } from "@/components/todo/todo-hints";
@@ -128,7 +128,30 @@ export function TodoList(p: {
   const live = useRef({ onRow, onPerson, picking });
   useLayoutEffect(() => {
     live.current = { onRow, onPerson, picking };
+    handOver.current = null;
   });
+  /**
+   * A follow into another group mounts a new input (#2089), which takes the focus and caret the old one held.
+   * Kept for one commit: the layout effect above runs after the refs attach and drops it.
+   */
+  const handOver = useRef<[number, number] | null>(null);
+  const takeDraft = useCallback(
+    (node: HTMLInputElement) => {
+      draft.current = node;
+      const was = handOver.current;
+      if (was !== null) {
+        node.focus();
+        node.setSelectionRange(...was);
+      }
+      return () => {
+        // Detached before the node leaves the page, so it still holds the focus here.
+        if (document.activeElement === node)
+          handOver.current = [node.selectionStart ?? 0, node.selectionEnd ?? 0];
+        if (draft.current === node) draft.current = null;
+      };
+    },
+    [draft],
+  );
   const opens = (hit: SearchHit) => () => live.current.onRow(hit);
   // A chip still waiting for the file list opens nothing, but is still its row to a picker.
   const chips = (hit: SearchHit) => (path: string | null) => {
@@ -180,7 +203,7 @@ export function TodoList(p: {
       // One key whatever line it is on, so a redraw that moves the row keeps the input and its caret (#2087).
       <div key="edit">
         <input
-          ref={draft}
+          ref={takeDraft}
           value={editing.line}
           onChange={(event) => onEditing({ ...editing, line: event.target.value })}
           onKeyDown={(event) => {
@@ -343,6 +366,7 @@ export function TodoList(p: {
             doneWeek.map((row) => {
               const key = rowKey(row.hit);
               const indent = { paddingLeft: `${GUTTER + (row.depth ?? 0) * STEP}rem` };
+              if (editing !== null && key === editing.key) return editRow(row.hit, editing, indent);
               const drawn = (
                 <TodoRow
                   key={key}

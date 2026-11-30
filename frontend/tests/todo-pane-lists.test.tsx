@@ -1,5 +1,6 @@
 import { act, waitFor } from "@testing-library/react";
-import { followRow, twinsOf } from "@/lib/todo/todo-turns";
+import { todoIdIn } from "@/lib/todo/todo-api";
+import { followEdit, followRow, twinsOf } from "@/lib/todo/todo-turns";
 import { paneHooks, renderPane, TODOS } from "./todo-pane-fixture";
 
 // The doubles, the same in every todo-pane file: see todo-pane-fixture.tsx.
@@ -168,6 +169,19 @@ describe("#2257 an open edit row whose todo leaves its note", () => {
 
     expect(pane.onEdit).toHaveBeenCalledTimes(1);
     expect(pane.onEdit.mock.calls[0]?.[0]).toMatchObject({ text: ONE.text, todo: ONE.todo });
+  });
+
+  // #2089: the owner inferred a todo added above could take the edit; it follows its todo, never its place.
+  it("stays on its own todo when another is added above it in the note, by id and by its words", () => {
+    const added = { path: "a.md", line: 1, text: "- [ ] zero 🆔 kt-000010" };
+    const moved = [added, { ...ONE, line: 2 }, { ...TWO, line: 3 }];
+    const byId = { id: ONE.todo.id, twins: twinsOf(ONE, [ONE, TWO]) };
+    expect(followEdit(ONE, byId, moved, todoIdIn)).toBe(moved[1]);
+    const bare = (text: string, line: number) => ({ path: "a.md", line, text });
+    const plain = [bare("- [ ] zero", 1), bare("- [ ] one", 2), bare("- [ ] two", 3)];
+    const at = bare("- [ ] one", 1);
+    const byWords = { twins: twinsOf(at, [at, bare("- [ ] two", 2)]) };
+    expect(followEdit(at, byWords, plain, todoIdIn)).toBe(plain[1]);
   });
 
   it("a tapped state button's question never moves onto the todo that took its line", () => {
