@@ -53,6 +53,34 @@ function refreshTodos(queryClient: QueryClient, fresh = false): void {
   queryClient.invalidateQueries({ queryKey: ["todos"] }, { cancelRefetch: fresh });
 }
 
+/** Reads a note again, unless it is the focused one and its pane refuses: a refusal means unsaved edits. */
+function rereadNote(
+  queryClient: QueryClient,
+  note: string,
+  focused: FocusedNote,
+  onDeclined: () => void,
+): void {
+  const { path, reconcile, isConflicted } = focused;
+  // reconcile also says yes for a conflicted note (#269), whose diff needs a fresh read.
+  const conflicted = note === path && isConflicted();
+  if (note !== path || reconcile()) {
+    queryClient.invalidateQueries({ queryKey: ["note", note] }, { cancelRefetch: false });
+    if (conflicted) onDeclined();
+  } else {
+    onDeclined();
+  }
+}
+
+/** Every note the cache holds, each asked again as a write to it would be: one written while no stream ran sent no event (#2121). */
+function rereadNotes(queryClient: QueryClient, focused: FocusedNote, onDeclined: () => void): void {
+  const notes = new Set<string>();
+  for (const query of queryClient.getQueryCache().findAll({ queryKey: ["note"] })) {
+    const note = query.queryKey[1];
+    if (typeof note === "string") notes.add(note);
+  }
+  for (const note of notes) rereadNote(queryClient, note, focused, onDeclined);
+}
+
 /** A note written: its query, the todos and the graph. */
 function refreshWritten(
   queryClient: QueryClient,
@@ -60,15 +88,7 @@ function refreshWritten(
   focused: FocusedNote,
   onDeclined: () => void,
 ): void {
-  const { path, reconcile, isConflicted } = focused;
-  // reconcile also says yes for a conflicted note (#269), whose diff needs a fresh read.
-  const conflicted = event.path === path && isConflicted();
-  if (event.path !== path || reconcile()) {
-    queryClient.invalidateQueries({ queryKey: ["note", event.path] }, { cancelRefetch: false });
-    if (conflicted) onDeclined();
-  } else {
-    onDeclined();
-  }
+  rereadNote(queryClient, event.path, focused, onDeclined);
   // Todos reach the pane without a reload.
   refreshTodos(queryClient);
   // Any write can move a link, so the graph asks again; background graphs just go stale.
@@ -189,6 +209,7 @@ export function useVaultEvents(focusedNote: RefObject<FocusedNote>, onDeclined: 
       // A fresh read, not one joined: a fetch begun before the open may predate a write no watcher saw (#2118).
       forgetEchoes();
       refreshTodos(queryClient, true);
+      rereadNotes(queryClient, focusedNote.current, onDeclined);
       reloadLogConfig();
     };
     stream.onmessage = (message) => {

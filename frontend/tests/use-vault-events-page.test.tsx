@@ -387,3 +387,83 @@ describe("a press's own todos event asks nothing, before or after its end read i
     expect(pressEcho()).toBe(false);
   });
 });
+
+/** What each stream open asks of the notes the cache holds, `opens` times over (#2121). */
+async function opened(focus: Focus, opens = 1) {
+  const client = new QueryClient();
+  for (const note of ["a.md", "b.md"]) client.setQueryData(["note", note], "text");
+  client.setQueryData(["note", "a.md", "history"], []);
+  render(
+    <QueryClientProvider client={client}>
+      <Focused {...focus} />
+    </QueryClientProvider>,
+  );
+  log.length = 0;
+  vi.spyOn(client, "invalidateQueries").mockImplementation(async (filters) => {
+    log.push((filters?.queryKey ?? []).join(":"));
+  });
+  for (let open = 0; open < opens; open += 1) FakeStream.last?.onopen?.();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  return log.filter((call) => /^(note:|reconcile|isConflicted|declined)/.test(call));
+}
+
+describe("a stream open reads each cached note again through the pane's reconcile, as a write would (#2121)", () => {
+  it.each([
+    ["no note focused", {}, 1, ["note:a.md", "note:b.md"]],
+    [
+      "the focused note's clean pane takes it",
+      { path: "a.md" },
+      1,
+      ["isConflicted", "reconcile", "note:a.md", "note:b.md"],
+    ],
+    [
+      "the focused pane refuses: unsaved edits or a write in the air",
+      { path: "a.md", reconciles: false },
+      1,
+      ["isConflicted", "reconcile", "declined", "note:b.md"],
+    ],
+    [
+      "a conflicted focused note reads again and redraws its diff",
+      { path: "a.md", conflicted: true },
+      1,
+      ["isConflicted", "reconcile", "note:a.md", "declined", "note:b.md"],
+    ],
+    ["a reopened stream asks again", {}, 2, ["note:a.md", "note:b.md", "note:a.md", "note:b.md"]],
+  ] as const)("%s", async (_name, focus, opens, calls) => {
+    expect(await opened(focus, opens)).toEqual(calls);
+  });
+
+  it("an open fetches only notes a pane shows, and joins a read still out", async () => {
+    const client = new QueryClient();
+    const reads = { shown: 0, hidden: 0 };
+    let answer = () => {};
+    const shown = new QueryObserver(client, {
+      queryKey: ["note", "shown.md"],
+      queryFn: () => {
+        reads.shown += 1;
+        return new Promise<string>((resolve) => {
+          answer = () => resolve("text");
+        });
+      },
+    }).subscribe(() => {});
+    await client.prefetchQuery({
+      queryKey: ["note", "hidden.md"],
+      queryFn: async () => {
+        reads.hidden += 1;
+        return "text";
+      },
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <Route />
+      </QueryClientProvider>,
+    );
+    FakeStream.last?.onopen?.();
+    answer();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    shown();
+    expect({ ...reads, stale: client.getQueryState(["note", "hidden.md"])?.isInvalidated }).toEqual(
+      { shown: 1, hidden: 1, stale: true },
+    );
+  });
+});
