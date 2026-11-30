@@ -33,7 +33,7 @@ function typeAgain(key: Held) {
   const at = document.activeElement ?? document.body;
   const event = new KeyboardEvent("keydown", { ...key, bubbles: true, cancelable: true });
   if (!at.dispatchEvent(event) || isChord(key)) return;
-  if (at instanceof HTMLInputElement) {
+  if (at instanceof HTMLInputElement && !key.shiftKey) {
     const caret = caretAfter(key.key, at);
     if (caret !== null) return at.setSelectionRange(caret, caret);
   }

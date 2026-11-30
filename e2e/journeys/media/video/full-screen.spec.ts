@@ -258,12 +258,12 @@ for (const vim of ["on", "off"]) {
     page,
   }) => {
     await page.addInitScript((v) => localStorage.setItem("kasten.vim", v), vim);
-    const caret = ["ArrowLeft", "x", "End", "y", "Home", "ArrowRight", "Delete"];
+    const caret = ["ArrowLeft", "x", "End", "y", "Shift+Home", "z", "Home", "ArrowRight", "Delete"];
     await typedInGap(page, ["Space", "f", "f", "k", "f", "j", "Backspace", "Shift+K", ...caret]);
     await letExit(page);
 
-    // kfK, x before K, y at the end, then the f after the first letter deleted.
-    await expect(finderInput(page)).toHaveValue("kxKy");
+    // kfK, x before K, y at the end, a Shift selection lost so z follows y, then the f deleted.
+    await expect(finderInput(page)).toHaveValue("kxKyz");
     expect(await got(page)).toEqual([]);
     expect(await exitsAsked(page)).toBe(1);
   });
