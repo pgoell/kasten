@@ -43,8 +43,8 @@ import { onThemeChange } from "@/lib/ui/theme";
 export interface GraphCanvasHandlers {
   /** A note was clicked, or tapped. */
   onOpen: (node: DrawnNode) => void;
-  /** The background was clicked, or tapped: no note at all. */
-  onBlank: () => void;
+  /** The background was clicked, or tapped: no note at all, at the event's `timeStamp`. */
+  onBlank: (time: number) => void;
   /** Whether a finger is doing the pointing, asked on every paint of the hit areas. */
   coarse: () => boolean;
   /** A note was hovered, or the pointer left one: where it is, in CSS px inside the canvas box. */
@@ -399,8 +399,8 @@ export function drawGraph(
     .onNodeClick((node) => {
       if (!touch.pinched()) handlers.onOpen(node);
     })
-    .onBackgroundClick(() => {
-      if (!touch.pinched()) handlers.onBlank();
+    .onBackgroundClick((event) => {
+      if (!touch.pinched()) handlers.onBlank(event.timeStamp);
     })
     .onRenderFramePre(underNotes)
     .onRenderFramePost(overNotes)

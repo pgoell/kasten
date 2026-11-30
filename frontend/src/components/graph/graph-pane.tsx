@@ -146,15 +146,15 @@ export function GraphPane({
             if (node.missing) opening.current.onFollow(name);
             else opening.current.onOpen(node.path);
           },
-          onBlank: () => {
+          onBlank: (time) => {
             // A double tap on a note would be its pick and its open, so only the
             // background takes one, and a finger's alone: a mouse has the f key.
+            // Timed by the taps, not by when their handlers run: a busy phone runs them late (#2349).
             if (opening.current.coarse) {
-              const now = performance.now();
-              if (now - blankTap.current < DOUBLE_TAP_MS) {
+              if (time - blankTap.current < DOUBLE_TAP_MS) {
                 blankTap.current = Number.NEGATIVE_INFINITY;
                 canvas.current?.fit();
-              } else blankTap.current = now;
+              } else blankTap.current = time;
             }
             setAsked(null);
             setHovered(null);

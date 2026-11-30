@@ -435,7 +435,7 @@ describe("GraphPane side panel", () => {
     act(() => canvas.handlers?.onHover?.({ node: { ...RUST, degree: 1 }, x: 10, y: 20 }));
     expect(screen.queryByText("rust")).not.toBeNull();
 
-    act(() => canvas.handlers?.onBlank());
+    act(() => canvas.handlers?.onBlank(0));
     expect(screen.queryByText("Hover or tap a note.")).not.toBeNull();
   });
 
