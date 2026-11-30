@@ -24,6 +24,8 @@ export interface Span {
   address?: string;
   /** The note the wikilink this span draws names, as `wikiLinkAt` reads it, for the same reason. */
   target?: string;
+  /** Set on a link's or a tag's text: it names something, so the table reads it as no code and no figure. */
+  name?: true;
 }
 
 /** A picture's spans in a cell, or null for anything an image node draws that is no picture. */
@@ -68,6 +70,7 @@ function wikiLinkSpans(state: EditorState, text: string, className: string): Spa
       text: alias ?? (shown.trim() === "" ? text.replace("\\|", "|") : shown),
       class: dead ? `${className} cm-wikilink-dead` : className,
       target,
+      name: true,
     },
   ];
 }
@@ -75,7 +78,7 @@ function wikiLinkSpans(state: EditorState, text: string, className: string): Spa
 /** What a construct inside a cell shows and the classes it wears, or null. */
 function markedText(state: EditorState, node: SyntaxNode): Span[] | null {
   const whole = state.doc.sliceString(node.from, node.to);
-  if (node.name === "Tag") return [{ text: whole, class: "cm-tag" }];
+  if (node.name === "Tag") return [{ text: whole, class: "cm-tag", name: true }];
   // Only a picture: a player or a sound control has no business in a cell, so
   // those stay their source, as an address that cannot load does.
   if (node.name === "Image") return pictureSpans(state, node);
@@ -124,6 +127,7 @@ function markedText(state: EditorState, node: SyntaxNode): Span[] | null {
     ...span,
     ...(span.image ? {} : { class: span.class ? `${className} ${span.class}` : className }),
     ...(address === undefined ? {} : { address }),
+    ...(node.name === "Link" && !span.image ? { name: true as const } : {}),
   }));
 }
 

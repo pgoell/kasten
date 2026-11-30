@@ -33,11 +33,12 @@ export function isNumber(text: string): boolean {
 
 /**
  * Whether a column of body cells is numeric: every cell that says something is
- * a number, and at least one of them says something.
+ * a number, and at least one of them says something. Null is a cell that says
+ * something no number can, such as a link.
  */
-export function isNumericColumn(texts: string[]): boolean {
-  const filled = texts.filter((text) => !isBlank(text));
-  return filled.length > 0 && filled.every(isNumber);
+export function isNumericColumn(texts: (string | null)[]): boolean {
+  const filled = texts.filter((text) => text === null || !isBlank(text));
+  return filled.length > 0 && filled.every((text) => text !== null && isNumber(text));
 }
 
 /**

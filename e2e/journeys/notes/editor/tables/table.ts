@@ -1,6 +1,6 @@
-import type { Page } from "@playwright/test";
-import { bodyOf, noteText, openApp, openNote, vaultWith } from "../../../harness/app.ts";
-import { expect } from "../../../harness/stack.ts";
+import type { Locator, Page } from "@playwright/test";
+import { bodyOf, noteText, openApp, openNote, vaultWith } from "../../../../harness/app.ts";
+import { expect } from "../../../../harness/stack.ts";
 
 // A ragged table as typed by hand, then with `c` typed after its `b`, then that lined up.
 export const RAGGED = "| a | longer |\n| - | - |\n| xx | b |\n\nafter";
@@ -60,3 +60,11 @@ export const onDisk = (vault: string, text: string) =>
 // Each cell padded to its column, as the line-up writes a table.
 export const pad = (rows: string[][]) =>
   rows.map((row) => `| ${row.map((cell, n) => cell.padEnd([3, 6, 3][n] ?? 3)).join(" | ")} |`);
+
+/** Opens the note by URL and waits for its editor to draw the line holding `last`. */
+export async function opened(page: Page, path: string, last: string): Promise<Locator> {
+  await page.goto(`/?note=${encodeURIComponent(path)}`);
+  const editor = page.locator(".cm-content", { hasText: last });
+  await expect(editor.locator(".cm-line", { hasText: last })).toBeVisible({ timeout: 15_000 });
+  return editor;
+}
