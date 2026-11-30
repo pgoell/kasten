@@ -38,6 +38,15 @@ export function totalOf(kind: LogKind, day: Day | undefined): number {
   }
 }
 
+/** Whether a day holds a line of this kind: a line that sums to 0 counts, a day of other kinds does not. */
+function hasLineOf(kind: LogKind, day: Day): boolean {
+  return day.entries.some((entry) =>
+    kind.builtin === undefined
+      ? entry.kind === "mine" && entry.mark === kind.mark
+      : entry.kind === kind.builtin,
+  );
+}
+
 /** A food field's total on one day, zero where there is no day. */
 export function foodTotal(day: Day | undefined, field: FoodField): number {
   return day?.totals.food[field] ?? 0;
@@ -113,27 +122,38 @@ interface ChartProps {
   name: string;
   unit: string;
   goal: Goal | undefined;
-  /** The days the chart draws, each with its index in the range: every logged day for a kind, the food days for a food chart. */
+  /** The days the chart draws, each with its index in the range: the days with a line of its kind, the food days for a food chart. */
   logged: Logged[];
   range: number;
   value: (day: Day) => number;
-  /** Set on the food charts, whose `logged` is the food days: the words count those, and `noneLogged` tells `no food logged` from `nothing logged`. */
-  food?: { noneLogged: boolean };
+  /** Whether the range has no logged day at all, to tell `nothing logged` from `no water logged`. */
+  noneLogged: boolean;
+  /** Set on the food charts: their words count food days and name food when empty. */
+  food?: boolean;
   todayIndex?: number;
 }
 
 /**
- * One kind's bars, a bar per logged day, with its goal as a dashed line. Every chart is
- * the same size, so they can be read against each other by eye. The food charts get the
- * food days only, since a day of drinks is no food day and draws no bar.
+ * One kind's bars, a bar per day with a line of it, with its goal as a dashed line. Every
+ * chart is the same size, so they can be read against each other by eye. A day of weight
+ * only draws no water bar, as a day of drinks draws no kcal bar (#2380).
  */
-function Chart({ name, unit, goal, logged, range, value, food, todayIndex }: ChartProps) {
+function Chart({
+  name,
+  unit,
+  goal,
+  logged,
+  range,
+  value,
+  noneLogged,
+  food,
+  todayIndex,
+}: ChartProps) {
   const points = logged.map(({ index, day }) => ({ index, amount: value(day) }));
   const sum = points.reduce((total, point) => total + point.amount, 0);
   const suffix = unit === "" ? "" : ` ${unit}`;
-  // Drinks alone leave a food chart empty but not with nothing logged, so its words say which.
-  const empty = food !== undefined && !food.noneLogged ? "no food logged" : "nothing logged";
-  const counted = food === undefined ? loggedDays(points.length) : foodDays(points.length);
+  const empty = noneLogged ? "nothing logged" : `no ${food ? "food" : name} logged`;
+  const counted = food ? foodDays(points.length) : loggedDays(points.length);
   const average =
     points.length === 0
       ? empty
@@ -435,9 +455,10 @@ export function LogTrends({
             name={kind.name}
             unit={kind.builtin === "water" ? "ml" : kind.unit}
             goal={kind.goal}
-            logged={logged}
+            logged={logged.filter(({ day }) => hasLineOf(kind, day))}
             range={range}
             value={(day) => totalOf(kind, day)}
+            noneLogged={noneLogged}
             todayIndex={todayIndex}
           />
         ))}
@@ -450,7 +471,8 @@ export function LogTrends({
             logged={fed}
             range={range}
             value={(day) => foodTotal(day, field)}
-            food={{ noneLogged }}
+            noneLogged={noneLogged}
+            food
             todayIndex={todayIndex}
           />
         ))}

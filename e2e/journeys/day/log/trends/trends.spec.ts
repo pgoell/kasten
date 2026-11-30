@@ -132,7 +132,8 @@ test("#1116 A1 A2 A6 the kcal and macro charts, the Average tile and the By week
     13: ["- 💧 500 ml"],
     14: ["- 🍽 🔥 1500 kcal 🥩 120 g 🍞 200 g 🧈 60 g"],
   });
-  await expect.poll(() => barsOf(chart(pane, "water"), 7), { timeout: 15_000 }).toHaveLength(2);
+  // The day of food only holds no water line, so it draws no water bar (#2380).
+  await expect.poll(() => barsOf(chart(pane, "water"), 7), { timeout: 15_000 }).toEqual(fed(2));
   for (const name of ["kcal", "protein", "carbs", "fat"]) {
     expect(await barsOf(chart(pane, name), 7), name).toEqual(fed(1));
   }
