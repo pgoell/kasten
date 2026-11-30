@@ -72,8 +72,8 @@ afterEach(async () => {
   await page.viewport(414, 896);
 });
 
-// A write waits on the note's hash, whose worker starts cold on a sitting's first write and slowly on a
-// loaded box (#2349), so a write poll gets more than vitest's 1 s.
+// A loaded box takes more than vitest's 1 s default to mount a sitting, and a write waits on the note's
+// hash, whose worker starts cold on the first write (#2349), so every poll here gets patience.
 const PATIENCE = { timeout: 10_000 };
 
 /** The one write a grade makes, waited for, so it cannot land in the next test's mock. */
@@ -103,7 +103,9 @@ async function mount(): Promise<HTMLElement> {
       <ReviewSession deck={DECK} onLeave={() => {}} />
     </QueryClientProvider>,
   );
-  await expect.poll(() => div.querySelector('[data-testid="review-card"] .cm-line')).not.toBeNull();
+  await expect
+    .poll(() => div.querySelector('[data-testid="review-card"] .cm-line'), PATIENCE)
+    .not.toBeNull();
   return div;
 }
 
@@ -115,7 +117,9 @@ const swipeOf = (screen: HTMLElement) =>
 /** Shows the answer the way a click on the footer does, so a swipe is the only thing under test. */
 async function reveal(screen: HTMLElement): Promise<void> {
   (screen.querySelector("footer button") as HTMLButtonElement).click();
-  await expect.poll(() => screen.querySelector('button[data-rating="good"]')).not.toBeNull();
+  await expect
+    .poll(() => screen.querySelector('button[data-rating="good"]'), PATIENCE)
+    .not.toBeNull();
 }
 
 /** One pointer event of a touch, as the browser sends it for a finger. */
@@ -173,7 +177,9 @@ it("a tap on the question shows the answer", async () => {
   const box = line.getBoundingClientRect();
   finger(line, "pointerdown", box.left + 4, box.top + 4);
   finger(line, "pointerup", box.left + 4, box.top + 4);
-  await expect.poll(() => screen.querySelector('[data-testid="review-back"]')).not.toBeNull();
+  await expect
+    .poll(() => screen.querySelector('[data-testid="review-back"]'), PATIENCE)
+    .not.toBeNull();
 });
 
 /** The FSRS comment a rating writes for `next` (#1926). */
@@ -198,7 +204,7 @@ it("a swipe right past 38 % grades the card Good and shows the next", async () =
 
   const good = nextFsrs(null, "good", readClock(new Date()).date);
   expect(await written()).toContain(fsrs(good));
-  await expect.poll(() => cardOf(screen).textContent).toContain(S3);
+  await expect.poll(() => cardOf(screen).textContent, PATIENCE).toContain(S3);
 });
 
 it("a swipe left past 38 % grades the card Again", async () => {
@@ -209,7 +215,7 @@ it("a swipe left past 38 % grades the card Again", async () => {
   const again = nextFsrs(null, "again", readClock(new Date()).date);
   expect(await written()).toContain(fsrs(again));
   // Again sends the card to the back of the queue, so the second card comes up.
-  await expect.poll(() => cardOf(screen).textContent).toContain(S3);
+  await expect.poll(() => cardOf(screen).textContent, PATIENCE).toContain(S3);
 });
 
 it("a short slow swipe springs back and grades nothing", async () => {
@@ -220,7 +226,9 @@ it("a short slow swipe springs back and grades nothing", async () => {
   const swipe = swipeOf(screen);
   expect(swipe, "the swipe card").not.toBeNull();
   // Settled back at rest, which is the spring's end and not the release.
-  await expect.poll(() => getComputedStyle(swipe as HTMLElement).transform).toMatch(AT_REST);
+  await expect
+    .poll(() => getComputedStyle(swipe as HTMLElement).transform, PATIENCE)
+    .toMatch(AT_REST);
   expect(writes).not.toHaveBeenCalled();
   expect(cardOf(screen).textContent).toContain(VPC);
 });
