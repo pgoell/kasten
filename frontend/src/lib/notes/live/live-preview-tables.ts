@@ -134,7 +134,7 @@ function alignCell(cell: HTMLElement, explicit: Align, numeric: boolean): void {
   if (numeric) cell.classList.add("cm-table-numeric");
 }
 
-/** Whether a cell holds a link or a tag, whose text names something and is never code or a figure. */
+/** Whether a cell holds a span flagged as a name. */
 const named = (spans: Span[]): boolean => spans.some((span) => span.name);
 
 function markBodyCell(cell: HTMLElement, spans: Span[]): void {

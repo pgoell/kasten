@@ -70,7 +70,7 @@ unsaved text, `:e` and `:e!`, and a conflicted note reopened in `panes/conflict/
 mention links, held text, the editor's build and relation names, live preview and its lists) and content search and an epub opened mid-listing in `notes/search/`, the todo list, board, presses,
 twin ids, a person's card and the shared lists in `todos/` (the panel, keys, taps, held order, edit line, strip, refile, `board/` and `rows/` in `todos/pane/`), capture, web page import, chat replies, the log (overview in `log/overview/`), the home screen in `day/today/`, tokens in `day/`, finance in `day/finance/`, and the book finder, book, video and clip panes and csv and svg files in
 `media/`. `harness.spec.ts` checks the harness. Each journey is a
-daily task; a write checks the disk. 71 files
+daily task; a write checks the disk. 72 files
 run at 414 px with touch, vim off: in `review/`, `sitting/sitting`, `sitting/jot`, `sitting/undo`, `keys`, `overview/rows` and `overview/decks`; in `notes/`, `editor/vim`, `editor/tables/*`, `finder`,
 `status-bar`, `search/book-open-listing`, `search/content-search-*`, `saving/editor-build`, `saving/edits`,
 `saving/mentions` and `saving/live-preview-blocks`; in `panes/`, `links`, `workspace/reload`, `workspace/tree/edits`,
