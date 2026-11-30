@@ -134,6 +134,8 @@ function alignCell(cell: HTMLElement, explicit: Align, numeric: boolean): void {
   if (numeric) cell.classList.add("cm-table-numeric");
 }
 
+const LINKS = new Set(["cm-link", INLINE.WikiLink?.class]);
+
 function markBodyCell(cell: HTMLElement, spans: Span[]): void {
   // An empty cell draws its dash from the stylesheet, so the dash is in
   // no text and a copy of the cell gets nothing.
@@ -142,8 +144,10 @@ function markBodyCell(cell: HTMLElement, spans: Span[]): void {
   // A dash the writer typed reads as the muted dash of an empty cell.
   if (text !== null && isDashes(text)) cell.classList.add("cm-table-blank");
   // A cell that is one code span, or one token that reads as a code name.
+  // A link's text names a note or a page, never code (#2111).
   const wholeCode = spans.length === 1 && spans[0]?.class === INLINE.InlineCode?.class;
-  if (wholeCode || (text !== null && isCodeToken(text))) {
+  const linked = spans.some((span) => span.class?.split(" ").some((name) => LINKS.has(name)));
+  if (wholeCode || (text !== null && !linked && isCodeToken(text))) {
     cell.classList.add("cm-table-code");
   }
 }

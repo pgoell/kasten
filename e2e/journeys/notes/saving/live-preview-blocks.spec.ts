@@ -403,6 +403,30 @@ for (const vim of ["on", "off", "phone"]) {
       await expect(editor.locator(".cm-table-grid")).toHaveCount(0);
       expect(await editor.locator(".cm-line").allTextContents()).toEqual([...rows, ""]);
     });
+
+    test(`#2111 a cell's link draws in the body font however code-like its text, and a code span as code`, async ({
+      page,
+      stack,
+    }) => {
+      const day = "[[2026-11-09";
+      const cells = `\`2026-11-09#Log\` | ${day}#Log]] | ${day}\\|WH-07]] | [WH-07](https://example.com)`;
+      const row = `| ${cells} | [WH-07](2026-11-09.md) | ${day}\\|x1]]\`WH_07\` | WH-07 |`;
+      await vaultWith(stack.vault, {
+        "2026-11-09.md": "## Log\n",
+        "Codes.md": `before\n\n${"| x ".repeat(7)}|\n${"| - ".repeat(7)}|\n${row}\n`,
+      });
+      const editor = await opened(page, "Codes.md", "before");
+      const cells$ = editor.locator(".cm-table-grid tbody td");
+      await expect(cells$.nth(1).locator(".cm-wikilink-dead")).toHaveCount(0);
+      expect(await seen(cells$)).toEqual(
+        ["2026-11-09#Log|left|c|", "2026-11-09#Log|left||", "WH-07|left||", "WH-07|left||"].concat([
+          "WH-07|left||",
+          "x1WH_07|left||",
+          "WH-07|left|c|",
+        ]),
+      );
+      expect(await seen(cells$.nth(5).locator(".cm-inline-code"))).toEqual(["WH_07|left|c|"]);
+    });
   });
 }
 
@@ -423,7 +447,7 @@ test("#968 a cell's links draw their alias, a folder's note name, a kept slash, 
   await expect
     .poll(() => seen(links))
     .toEqual(
-      ["Jorge|left||", "2026-11-09#Log|left|cm|", "notes/|left|m|", "borges|left||"].concat([
+      ["Jorge|left||", "2026-11-09#Log|left|m|", "notes/|left|m|", "borges|left||"].concat([
         "/|left|m|",
         "||left||",
         "shown|left||",
