@@ -102,10 +102,16 @@ export async function tap(host: HTMLElement, at: Point) {
   await browser.touchDrag([inPage(host, at)]);
 }
 
-/** Two real taps in one command: two commands' round trips under load outlast a double tap (#1698). */
-export async function doubleTap(host: HTMLElement, at: Point) {
-  const finger = { id: 0, ...at };
-  await fingers(host, [[finger], [], [finger]]);
+/**
+ * Two real taps stamped 0.1 s apart, or `gap` s, the second sent 400 ms after the
+ * first, as a loaded phone runs its handler late (#1698, #2349).
+ */
+export async function doubleTap(host: HTMLElement, at: Point, gap = 0.1) {
+  const finger = [{ id: 0, ...at }];
+  const start = Date.now() / 1000;
+  await fingers(host, [finger, []], start);
+  await new Promise((late) => setTimeout(late, 400));
+  await fingers(host, [finger], start + gap);
 }
 
 /** The vault graph on a phone, settled at its first zoom. */
@@ -281,9 +287,10 @@ export function spread(a: Finger, b: Finger, by: number): Finger[][] {
 }
 
 /** The fingers' frames in the page's coordinates, for the protocol. */
-export async function fingers(host: HTMLElement, frames: Finger[][]) {
+export async function fingers(host: HTMLElement, frames: Finger[][], start?: number) {
   await browser.touches(
     frames.map((frame) => frame.map((finger) => ({ ...finger, ...inPage(host, finger) }))),
+    start,
   );
 }
 

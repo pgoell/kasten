@@ -166,7 +166,7 @@ describe("GraphPane", () => {
     expect(screen.queryByText("Create Ghost?")).toBeNull();
 
     tapGhost();
-    act(() => canvas.handlers?.onBlank());
+    act(() => canvas.handlers?.onBlank(0));
     expect(screen.queryByText("Create Ghost?")).toBeNull();
 
     tapGhost();
@@ -240,6 +240,29 @@ describe("GraphPane", () => {
 
     media.set(COARSE, false);
     expect(screen.queryByRole("button", { name: "fit" })).toBeNull();
+  });
+
+  it("#2349 two background taps fit when their own times are under 300 ms apart, whenever their handlers run", async () => {
+    stubMatchMedia({ [NARROW]: true, [COARSE]: true });
+    renderPane();
+    await waitFor(() => expect(canvas.handlers?.coarse()).toBe(true));
+    canvas.fit.mockClear();
+    const tapAt = (time: number) => act(() => canvas.handlers?.onBlank(time));
+
+    tapAt(1_000);
+    tapAt(1_400);
+    expect(canvas.fit, "taps 400 ms apart").not.toHaveBeenCalled();
+    tapAt(1_650);
+    expect(canvas.fit, "the next tap 250 ms on").toHaveBeenCalledOnce();
+  });
+
+  it("#2349 a mouse's two quick clicks on the background never fit", async () => {
+    renderPane();
+    await waitFor(() => expect(canvas.handlers?.coarse()).toBe(false));
+    canvas.fit.mockClear();
+    act(() => canvas.handlers?.onBlank(1_000));
+    act(() => canvas.handlers?.onBlank(1_100));
+    expect(canvas.fit).not.toHaveBeenCalled();
   });
 
   it("I3 each pane key does its one thing, and only the keys it owns are taken from the browser", async () => {

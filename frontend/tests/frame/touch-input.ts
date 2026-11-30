@@ -51,14 +51,17 @@ interface Finger extends Point {
  * Several fingers, frame by frame: each frame lists the fingers down, so a frame
  * with one more puts a finger down, one with fewer lifts the ones it leaves out,
  * and one with the same moves them. Every finger still down is lifted at the end.
+ * With `start` (seconds since the epoch), frame n is stamped `start + n * 0.02`.
  */
-export const touches: BrowserCommand<[Finger[][]]> = async (context, frames) => {
+export const touches: BrowserCommand<[Finger[][], number?]> = async (context, frames, start) => {
   const at = await offset(context);
   const session = await context.context.newCDPSession(context.page);
+  let sent = 0;
   const send = (type: "touchStart" | "touchMove" | "touchEnd", points: Finger[]) =>
     session.send("Input.dispatchTouchEvent", {
       type,
       touchPoints: points.map(({ id, x, y }) => ({ id, x: x + at.x, y: y + at.y })),
+      ...(start === undefined ? {} : { timestamp: start + sent++ * 0.02 }),
     });
   let previous: Finger[] = [];
   for (const frame of frames) {
