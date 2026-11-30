@@ -159,7 +159,7 @@ test("#2089 a tap that closes the fold while the edit sits in it leaves the fold
   await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
 });
 
-test("#2089 i on a done row in the open fold turns it into its line, keys in it", async ({
+test("#2089 i on a done row in the open fold turns it into its line, keys in it, and a tap leaves the fold open", async ({
   page,
   stack,
 }) => {
@@ -174,6 +174,10 @@ test("#2089 i on a done row in the open fold turns it into its line, keys in it"
   await expect(draft(page)).toBeFocused();
   await page.keyboard.type("!");
   await expect(draft(page)).toHaveValue(/!$/);
+  await fold(page).click();
+  await draft(page).focus();
+  await page.keyboard.press("Escape");
+  await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
 });
 
 test("#2089 a todo written above it in the same note leaves the edit on its own todo", async ({
