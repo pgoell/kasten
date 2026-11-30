@@ -24,10 +24,7 @@ export const DAY = ["- 💧 500 ml", "- ☕ 2", "- 🥤 200 ml", OATS, "- 🍽 a
 export const TODAY = today();
 export const PAST = plus(-1);
 export const daily = (date: string) => `01 Periodic/00 Daily/${date}.md`;
-// Stamped as kasten writes a note: a first save stamps a bare one, which moves its lines and fails an undo (#2173).
-const STAMP =
-  "---\nid: 1\ncreated: 2026-11-01T00:00:00+00:00\ntype: note\nmodified: 2026-11-01T00:00:00+00:00\n---\n";
-export const note = (lines: string[]) => `${STAMP}# Day\n\n## Log\n${lines.join("\n")}\n`;
+export const note = (lines: string[]) => `# Day\n\n## Log\n${lines.join("\n")}\n`;
 
 /** The log lines in a day's note on disk. */
 export const lines = async (vault: string, date = TODAY) =>
