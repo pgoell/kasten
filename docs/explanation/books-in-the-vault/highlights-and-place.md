@@ -56,7 +56,10 @@ a base the vault has moved past is refused rather than written over.
 **A reader left open on another device is a minute behind.** Coming back to
 the page, the reader reads the note again, and a `reading:` it neither opened
 at nor wrote is a place another device wrote, so it goes there. A page turned
-while that read was out wins, since that is where you chose to be.
+while that read was out wins, since that is where you chose to be. The jump
+counts as a turn, so the place it lands on is written back a minute later: one
+more jj change, bought so that a place this device had not yet written cannot
+go out afterwards and undo the newer one.
 
 **A save from an editor that loaded the note before the bookmark landed drops
 the bookmark.** Every field in the block comes from the text the client sends,

@@ -313,9 +313,10 @@ describe("coming back to the page", () => {
     await waitFor(() => expect(lastView().gone).toEqual(["epubcfi(/6/20!/4/2/1:0)"]));
   });
 
-  it("writes nothing back for the move it made", async () => {
-    FakeView.cfis = ["first", "where foliate landed"];
+  it("reports where it landed, so an older place still waiting is not written", async () => {
+    FakeView.cfis = ["first", "older, unwritten", "where foliate landed"];
     const pane = await opened();
+    act(() => lastView().emitRelocate({ reason: "page" }));
     act(() => lastView().emitRelocate({ reason: "page" }));
     const view = lastView();
     view.goTo = async (target: string) => {
@@ -326,7 +327,9 @@ describe("coming back to the page", () => {
     await backWith("epubcfi(/6/20!/4/2/1:0)");
 
     await waitFor(() => expect(lastView().gone).toHaveLength(1));
-    expect(pane.onMoved).not.toHaveBeenCalled();
+    expect(pane.onMoved).toHaveBeenLastCalledWith(
+      expect.objectContaining({ cfi: "where foliate landed" }),
+    );
   });
 
   it("stays put when the note still holds the place it opened at", async () => {
