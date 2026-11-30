@@ -177,8 +177,8 @@ export function useVideoPlayer({
   // Nothing is reported while the player is on another video: its position is
   // that video's, and the note's entry for this one would take it.
   const keepable = useCallback(
-    () => id !== undefined && second.current > 0 && !ended.current && !elsewhere.current,
-    [id],
+    () => second.current > 0 && !ended.current && !elsewhere.current,
+    [],
   );
   const report = useCallback(() => {
     if (id !== undefined && keepable()) onWatchedRef.current(id, second.current);

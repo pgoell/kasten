@@ -9,7 +9,14 @@ import { noteName } from "@/lib/notes/links/note-path";
 import { readField } from "@/lib/notes/text/note-frontmatter";
 import { useFullScreen } from "@/lib/panes/video/use-full-screen";
 import { useVideoPlayer } from "@/lib/panes/video/use-video-player";
-import { noteVideos, PLAYER, playerUrl, watchedAt } from "@/lib/panes/video/video";
+import {
+  noteVideos,
+  type Opened,
+  PLAYER,
+  playerUrl,
+  takesLater,
+  watchedAt,
+} from "@/lib/panes/video/video";
 import { noteChapters, watchUrl } from "@/lib/panes/video/video-notes";
 import type { Passage } from "@/lib/takes/highlight";
 import type { EditorCommands } from "@/lib/ui/keys/key-bindings";
@@ -117,27 +124,20 @@ export function VideoPane({
    * The frame's URL, held rather than recomputed: the position is written back into the note, so a
    * derived URL would remount the frame on each write.
    */
-  const opened = useRef<{ id: string; url: string; start: number | undefined }>(null);
+  const opened = useRef<Opened>(null);
   /** A second asked for by a switch to this video, which its next open takes in place of the remembered one. */
   const askedStart = useRef<{ id: string; seconds: number }>(null);
   function frameSource(): string | null {
-    if (id === undefined || text === undefined) return opened.current?.url ?? null;
-    const kept = watchedAt(text, id);
-    // A player not run or moved since it opened takes a second written after the note was read:
-    // the keepalive of the page before a reload lands after this page's read (#2202).
+    if (id === undefined) return null;
     const was = opened.current;
-    const follows = was?.id === id && was.start === at && !running && kept !== was.start;
-    if (was?.id !== id || follows) {
-      const asked = askedStart.current;
-      const start = asked?.id === id ? asked.seconds : kept;
-      askedStart.current = null;
-      opened.current = {
-        id,
-        url: playerUrl(id, start),
-        start: asked?.id === id ? undefined : start,
-      };
-    }
-    return opened.current?.url ?? null;
+    if (text === undefined) return was?.url ?? null;
+    const kept = watchedAt(text, id);
+    if (was?.id === id && !takesLater(was, kept, at, running)) return was.url;
+    const asked = askedStart.current?.id === id ? askedStart.current.seconds : undefined;
+    askedStart.current = null;
+    const url = playerUrl(id, asked ?? kept);
+    opened.current = { id, url, start: asked === undefined ? kept : undefined };
+    return url;
   }
   const source = frameSource();
 

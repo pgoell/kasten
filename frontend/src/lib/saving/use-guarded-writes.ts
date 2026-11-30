@@ -196,8 +196,10 @@ export function useGuardedWrites({
           queryClient.setQueryData(["note", note], written.content);
           setMark((held) => (held?.note === note ? undefined : held));
         },
-        // Refused over a newer text, or gone with the page: nobody is left to tell.
-        () => undefined,
+        // Refused over a newer text, or the request died with the page: nobody is left to tell.
+        (error: unknown) => {
+          if (!(error instanceof ChangedOnDisk || error instanceof TypeError)) throw error;
+        },
       );
     },
     [queryClient, focusedNote],

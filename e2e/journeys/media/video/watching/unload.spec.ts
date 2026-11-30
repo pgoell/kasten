@@ -202,6 +202,21 @@ test("#2389 a hide the page survives writes the second into a note over the keep
   expect(blocked).toEqual([]);
 });
 
+test("#2202 a note whose link is deleted while its pane plays says it links no video", async ({
+  page,
+  stack,
+}) => {
+  const blocked = await fakeYouTube(page);
+  const video = await watchBeside(page, stack.vault, talk, talkNote);
+  await playTo(video, 42);
+  await writeFile(join(stack.vault, talk), "# Talk\n\nNo link any more.\n");
+  await expect(video.getByRole("status")).toHaveText("No video linked in this note", {
+    timeout: 15_000,
+  });
+  await expect(video.locator('iframe[title="video"]')).toHaveCount(0);
+  expect(blocked).toEqual([]);
+});
+
 for (const how of ["ended", "moved to a suggested video"]) {
   test(`#2202 a player that ${how} writes nothing on hide`, async ({ page, stack }) => {
     const blocked = await fakeYouTube(page);
