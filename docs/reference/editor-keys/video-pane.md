@@ -277,8 +277,11 @@ which has no Esc.
 Space still starts the leader in full screen, but the which-key panel does not
 show: it sits outside the box, so the browser hides it. A sequence typed blind
 leaves full screen first and then runs, so whatever it opens or moves to is on
-screen, and the focus lands where it would outside full screen. Every other way
-out leaves the focus on the pane. Esc after Space drops the waiting leader along
+screen, and the focus lands where it would outside full screen. Keys typed
+while the browser is still leaving go there too, in the order typed, so `Space f
+f` and at once a word types the word into the finder. Should the browser not
+have left within a second, the sequence is dropped and those keys reach the
+video. Every other way out leaves the focus on the pane. Esc after Space drops the waiting leader along
 with full screen.
 
 Where the browser cannot put a box full screen, as Safari on an iPhone cannot,
