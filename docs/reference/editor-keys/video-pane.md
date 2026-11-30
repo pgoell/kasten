@@ -281,8 +281,9 @@ screen, and the focus lands where it would outside full screen. Keys typed
 while the browser is still leaving go there too, in the order typed, so `Space f
 f` and at once a word types the word into the finder. Should the browser not
 have left within a second, the sequence is dropped and those keys reach the
-video. Every other way out leaves the focus on the pane. Esc after Space drops the waiting leader along
-with full screen.
+video. Only Tab and Shift selections typed in that moment are lost. Every other
+way out leaves the focus on the pane. Esc after Space drops the waiting leader
+along with full screen.
 
 Where the browser cannot put a box full screen, as Safari on an iPhone cannot,
 the button is not drawn and `f` does nothing. A browser that refuses the request

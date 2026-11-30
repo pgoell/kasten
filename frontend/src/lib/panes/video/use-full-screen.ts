@@ -14,14 +14,29 @@ const EXIT_LIMIT_MS = 1000;
 /** How long the command run after an exit may take to move the focus, as a picker's effect does. */
 const SETTLE_MS = 300;
 
+/** Where a caret key puts the caret of a one-line field, or null for any other key. */
+function caretAfter(key: string, field: HTMLInputElement): number | null {
+  const from = field.selectionStart ?? 0;
+  if (key === "ArrowLeft") return Math.max(from - 1, 0);
+  if (key === "ArrowRight") return Math.min((field.selectionEnd ?? from) + 1, field.value.length);
+  if (key === "Home") return 0;
+  if (key === "End") return field.value.length;
+  return null;
+}
+
 /**
  * One held key typed into whatever has the focus now. A made-up key event has no default action,
- * so text and Backspace are typed by hand when nothing took the key.
+ * so text, Backspace, Delete and a field's caret keys are done by hand when nothing took the key.
+ * Tab and Shift selections are not: they are lost.
  */
 function typeAgain(key: Held) {
   const at = document.activeElement ?? document.body;
   const event = new KeyboardEvent("keydown", { ...key, bubbles: true, cancelable: true });
   if (!at.dispatchEvent(event) || isChord(key)) return;
+  if (at instanceof HTMLInputElement) {
+    const caret = caretAfter(key.key, at);
+    if (caret !== null) return at.setSelectionRange(caret, caret);
+  }
   const editable =
     at instanceof HTMLInputElement ||
     at instanceof HTMLTextAreaElement ||
@@ -29,6 +44,7 @@ function typeAgain(key: Held) {
   if (!editable) return;
   if ([...key.key].length === 1) document.execCommand("insertText", false, key.key);
   else if (key.key === "Backspace") document.execCommand("delete");
+  else if (key.key === "Delete") document.execCommand("forwardDelete");
 }
 
 /**
