@@ -264,6 +264,14 @@ export async function unmount({ host, root, stop }: Mounted) {
 /** The hooks every reader and Today test shares: the answers, and the put-back after each. */
 export function registerReaderFixture() {
   beforeEach(() => {
+    // Once in CI the file's vi.mock of the api did not apply (#2163): name what the frame loaded.
+    if (!vi.isMockFunction(fetchFiles)) {
+      const loads = performance.getEntriesByType("resource").map((entry) => entry.name);
+      const api = loads.filter((url) => url.includes("/lib/core/api"));
+      throw new Error(
+        `@/lib/core/api is not mocked (#2163); its loads: ${api.join(", ") || "none"} of ${loads.length}`,
+      );
+    }
     vi.stubGlobal("EventSource", SilentEventSource);
     vi.mocked(fetchFiles).mockImplementation(async () => Object.keys(NOTES));
     vi.mocked(fetchNote).mockImplementation(async (path: string) => {

@@ -17,6 +17,7 @@ import {
   mount,
   PLAN,
   slotsOf,
+  steady,
   withPdfs,
 } from "./live-preview-fixture";
 
@@ -262,14 +263,15 @@ describe("a pdf embed", () => {
       expect(first.scrollTop).toBe(1600);
 
       const at = view.state.doc.toString().indexOf("page=3") + 5;
-      view.dispatch({ changes: { from: at, to: at + 1, insert: "4" } });
+      // A parse past its 20 ms budget would leave the box undrawn here (#2203).
+      steady(() => view.dispatch({ changes: { from: at, to: at + 1, insert: "4" } }));
       const second = boxOf(view);
       expect(second).not.toBe(first);
       expect(pdfs.opened).toHaveLength(2);
       await waitFor(() => expect(second.querySelectorAll(".cm-pdf-page")).toHaveLength(4));
       expect(second.scrollTop).toBe(2400);
 
-      view.dispatch({ changes: { from: 0, insert: "more " } });
+      steady(() => view.dispatch({ changes: { from: 0, insert: "more " } }));
       expect(view.dom.querySelector(".cm-embed-pdf")).toBe(second);
       expect(pdfs.opened).toHaveLength(2);
     });
