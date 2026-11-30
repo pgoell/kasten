@@ -39,7 +39,7 @@ export function totalOf(kind: LogKind, day: Day | undefined): number {
 }
 
 /** Whether a day holds a line of this kind: a line that sums to 0 counts, a day of other kinds does not. */
-function hasLineOf(kind: LogKind, day: Day): boolean {
+export function hasLineOf(kind: LogKind, day: Day): boolean {
   return day.entries.some((entry) =>
     kind.builtin === undefined
       ? entry.kind === "mine" && entry.mark === kind.mark

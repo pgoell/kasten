@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
 import { ActivityGrid, Bars, Ring, WeightLine } from "@/components/charts";
-import { totalOf } from "@/components/log/log-trends";
+import { hasLineOf, totalOf } from "@/components/log/log-trends";
 import {
   fetchCards,
   fetchNote,
@@ -292,9 +292,14 @@ function waterCard(reads: Reads, commands: EditorCommands): Card {
   const ml = kind === undefined ? 0 : totalOf(kind, day);
   const goal = kind?.goal;
   // As Food: a day with no water line, such as one of weight only, draws no bar (#2149).
-  const watered = reads.days.filter((logged) => logged.entries.some((e) => e.kind === "water"));
   const bars =
-    kind === undefined ? [] : fortnight(reads, (logged) => totalOf(kind, logged), watered);
+    kind === undefined
+      ? []
+      : fortnight(
+          reads,
+          (logged) => totalOf(kind, logged),
+          reads.days.filter((logged) => hasLineOf(kind, logged)),
+        );
   const over =
     goal?.type === "ceiling" ? bars.filter(({ amount }) => overMax(amount, goal)).length : 0;
   return {
