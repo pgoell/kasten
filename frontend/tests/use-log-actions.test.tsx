@@ -14,7 +14,11 @@ const vault = vi.hoisted(() => ({
   notes: {} as Record<string, string>,
   /** Runs before a save is checked, so a test can move the note under it. */
   beforePut: undefined as undefined | ((path: string) => Promise<void> | void),
+  /** Stamps a note with no frontmatter on save, as the backend does. */
+  stamps: false,
 }));
+
+const STAMP = "---\nid: 1\ncreated: x\ntype: note\nmodified: x\n---\n";
 
 vi.mock("@/lib/core/api-client", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/core/api-client")>();
@@ -46,8 +50,12 @@ vi.mock("@/lib/core/api-client", async (importOriginal) => {
         if (base !== undefined && base !== noteBase(vault.notes[path] ?? "")) {
           return { data: undefined, response: { status: 409 } };
         }
-        vault.notes[path] = init.body.content;
-        return { data: { path, content: init.body.content }, response: { status: 200 } };
+        const content =
+          vault.stamps && !init.body.content.startsWith("---\n")
+            ? STAMP + init.body.content
+            : init.body.content;
+        vault.notes[path] = content;
+        return { data: { path, content }, response: { status: 200 } };
       },
     },
   };
@@ -88,6 +96,7 @@ function queue(): Queue {
 beforeEach(() => {
   vault.notes = {};
   vault.beforePut = undefined;
+  vault.stamps = false;
   localStorage.clear();
   resetHeld();
 });
@@ -210,6 +219,76 @@ it("#624 undoDelete puts the deleted line back where it was and refuses when the
   expect(undone).toBe(true);
   expect(vault.notes[path]).toBe("## Log\n- ☕ 1\n- 🍺 1\n- 💧 250 ml\n");
   expect(result.current.canUndo).toBe(false);
+});
+
+/** Deletes line `line` of a bare note whose save stamps it, then undoes; answers the undo. */
+async function deleteThenUndo(note: string, line: number, between?: () => void) {
+  vault.notes[path] = note;
+  vault.stamps = true;
+  const { result, setNotice } = mount({ data: [path], write: queue() });
+  const text = note.split("\n")[line - 1] ?? "";
+  await act(async () => {
+    await result.current.deleteLine(DAY, { line, text });
+  });
+  between?.();
+  let undone = false;
+  await act(async () => {
+    undone = await result.current.undoDelete();
+  });
+  return { undone, setNotice };
+}
+
+const BARE = "# Day\n\n## Log\n- 💧 500 ml\n- ☕ 2\n";
+
+it("#2173 undoDelete puts the line back on a bare note the delete's save stamped", async () => {
+  const { undone } = await deleteThenUndo(BARE, 5);
+  expect(undone).toBe(true);
+  expect(vault.notes[path]).toBe(STAMP + BARE);
+});
+
+it("#2173 undoDelete on a stamped bare note still refuses where the line above changed", async () => {
+  const { undone, setNotice } = await deleteThenUndo(BARE, 5, () => {
+    vault.notes[path] = `${STAMP}# Day\n\n## Log\n- 💧 750 ml\n`;
+  });
+  expect(undone).toBe(false);
+  expect(setNotice).toHaveBeenLastCalledWith(
+    "Nothing logged: the note has changed where the line was",
+  );
+  expect(vault.notes[path]).toBe(`${STAMP}# Day\n\n## Log\n- 💧 750 ml\n`);
+});
+
+it("#2173 undoDelete puts a line back at its own place when the note holds it twice", async () => {
+  const twins = "## Log\n- ☕ 1\n- 💧 250 ml\n- ☕ 1\n- 💧 250 ml\n";
+  const { undone } = await deleteThenUndo(twins, 5);
+  expect(undone).toBe(true);
+  expect(vault.notes[path]).toBe(STAMP + twins);
+});
+
+it("#2173 undoDelete puts the first line under the heading back first on a bare note", async () => {
+  const { undone } = await deleteThenUndo(BARE, 4);
+  expect(undone).toBe(true);
+  expect(vault.notes[path]?.split("\n").slice(8, 10)).toEqual(["## Log", "- 💧 500 ml"]);
+});
+
+it("#2173 a delete that lands on its second try keeps the place from that try", async () => {
+  vault.notes[path] = BARE;
+  vault.stamps = true;
+  vault.beforePut = () => {
+    // The first save meets a line written below meanwhile, so it is refused and tried again.
+    vault.beforePut = undefined;
+    vault.notes[path] = `${BARE}- 🍺 1\n`;
+  };
+  const again = mount({ data: [path], write: queue() });
+  await act(async () => {
+    await again.result.current.deleteLine(DAY, { line: 4, text: "- 💧 500 ml" });
+  });
+  expect(vault.notes[path]).toBe(`${STAMP}# Day\n\n## Log\n- ☕ 2\n- 🍺 1\n`);
+  let back = false;
+  await act(async () => {
+    back = await again.result.current.undoDelete();
+  });
+  expect(back).toBe(true);
+  expect(vault.notes[path]).toBe(`${STAMP}${BARE}- 🍺 1\n`);
 });
 
 it("#624 a log write puts the written text in the note's query and asks the log again", async () => {
