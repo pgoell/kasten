@@ -11,6 +11,8 @@ const pane = (page: Page) => page.locator("[data-video-pane]");
 const shield = (on: Locator) => on.locator("[data-video-shield]");
 const editor = (page: Page) => page.locator(".cm-content .cm-line:visible");
 const talkNote = `# Talk\n\n[The talk](https://youtu.be/${LINKED})\n\nAt [01:30] the point.\n`;
+/** Past 64 KiB, which a browser refuses as a keepalive body. */
+const big = `${talkNote}\n${"A long transcript line.\n".repeat(3_500)}`;
 
 /** Plays the video by its shield and has the player say it stands at `at`, as its ticks do. */
 async function playTo(on: Locator, at: number): Promise<void> {
@@ -188,17 +190,57 @@ test("#2202 a hide the page survives writes the second, and typing after it save
   expect(blocked).toEqual([]);
 });
 
-test("#2389 a hide the page survives writes the second into a note over the keepalive cap", async ({
+for (const vim of ["on", "off"]) {
+  test(`#2389 a reload while the video plays in a note over the keepalive cap keeps its second, with vim ${vim}`, async ({
+    page,
+    stack,
+  }) => {
+    await page.addInitScript((mode) => localStorage.setItem("kasten.vim", mode), vim);
+    const blocked = await fakeYouTube(page);
+    const leaves = await countLeaves(page);
+    const video = await watchBeside(page, stack.vault, talk, big);
+    await playTo(video, 12);
+    await shield(video).click();
+    await watching(stack.vault, `${LINKED}: 30`);
+    await playTo(video, 75);
+    await page.reload();
+    await watching(stack.vault, `${LINKED}: 75`);
+    expect(await leaves()).toBe(1);
+    await reopensAt(page, 75);
+    expect(await noteText(stack.vault, talk)).toContain(big.slice(-200));
+    expect(blocked).toEqual([]);
+  });
+}
+
+test("#2389 a closed browser tab while the video plays in a note over the keepalive cap keeps its second", async ({
   page,
   stack,
 }) => {
   const blocked = await fakeYouTube(page);
-  // Past 64 KiB, which a browser refuses as a keepalive body.
-  const big = `${talkNote}\n${"A long transcript line.\n".repeat(3_500)}`;
+  const video = await watchBeside(page, stack.vault, talk, big);
+  await playTo(video, 42);
+  await page.close();
+  await watching(stack.vault, `${LINKED}: 42`);
+  expect(blocked).toEqual([]);
+});
+
+test("#2389 a hide the page survives writes the second into a note over the keepalive cap", async ({
+  page,
+  stack,
+}) => {
+  await page.addInitScript(() => localStorage.setItem("kasten.vim", "off"));
+  const blocked = await fakeYouTube(page);
   const video = await watchBeside(page, stack.vault, talk, big);
   await playTo(video, 42);
   await hide(page);
   await watching(stack.vault, `${LINKED}: 42`);
+  await editor(page).last().click();
+  await page.keyboard.type("Typed after.");
+  await expect
+    .poll(() => noteText(stack.vault, talk), { timeout: 15_000 })
+    .toContain("Typed after.");
+  await watching(stack.vault, `${LINKED}: 42`);
+  await expect(page.getByText(/changed on disk|conflict/i)).toHaveCount(0);
   expect(blocked).toEqual([]);
 });
 

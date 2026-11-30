@@ -3786,6 +3786,28 @@ export interface paths {
         patch: operations["move_file_api_files__path__patch"];
         trace?: never;
     };
+    "/api/watching/{path}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Watching
+         * @description Set one video's entry in a note's `watching:` field, conditional on `base`.
+         *
+         *     Its body stays small for any note, as a browser refuses a keepalive past 64 KiB (#2389).
+         */
+        put: operations["save_watching_api_watching__path__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/dump": {
         parameters: {
             query?: never;
@@ -7932,6 +7954,18 @@ export interface components {
         Version: {
             /** Content */
             content: string;
+        };
+        /**
+         * Watched
+         * @description One video's second, set into a note's `watching:` field.
+         */
+        Watched: {
+            /** Id */
+            id: string;
+            /** Seconds */
+            seconds: number;
+            /** Base */
+            base: string;
         };
         /**
          * Water
@@ -14250,6 +14284,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["NoteMove"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Note"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_watching_api_watching__path__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                path: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Watched"];
             };
         };
         responses: {

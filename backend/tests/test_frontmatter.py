@@ -1,6 +1,8 @@
+import hashlib
 import json
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 import pytest
@@ -8,6 +10,10 @@ import pytest
 from kasten_backend.frontmatter import _split, bases, body_start, stamp, unstamped, with_type
 from kasten_backend.log_config import parse_config
 from kasten_backend.model_use import month
+from kasten_backend.routes.notes import set_watched
+
+if TYPE_CHECKING:
+    from httpx import AsyncClient
 
 NOW = datetime(2026, 8, 6, 12, 0, tzinfo=UTC)
 LATER = datetime(2026, 8, 6, 13, 30, tzinfo=UTC)
@@ -323,3 +329,117 @@ def test_1572_stamp_reads_a_crlf_text_with_a_lone_cr_as_not_crlf_throughout() ->
     note = "---\r\na: b\r\r---\r"
 
     assert unstamped(note) in bases(stamp(note, now=NOW))
+
+
+V = "kastenVid01"
+"""A video id, eleven characters as YouTube writes them."""
+
+WATCHED_ROWS = [
+    ("# Talk\n", 42, f"---\nwatching: {{{V}: 42}}\n---\n# Talk\n"),
+    ("---\nid: a\n---\n# Talk\n", 41.9, f"---\nid: a\nwatching: {{{V}: 41}}\n---\n# Talk\n"),
+    (
+        f"---\nwatching: {{otherVid999: 5, {V}: 7}}\ntype: Note\n---\nx",
+        30,
+        f"---\nwatching: {{otherVid999: 5, {V}: 30}}\ntype: Note\n---\nx",
+    ),
+    (
+        f"---\nwatching: {{{V}: 7, otherVid999: 5}}\n---\n",
+        0.5,
+        "---\nwatching: {otherVid999: 5}\n---\n",
+    ),
+    (f"---\nwatching: {{{V}: 7}}\n---\n", 0, "---\nwatching: {}\n---\n"),
+    (
+        "---\n# a rule, not a block\n",
+        3,
+        f"---\nwatching: {{{V}: 3}}\n---\n---\n# a rule, not a block\n",
+    ),
+    (
+        f"---\n  watching: {{{V}: 1}}\nwatching:{{{V} : 2, {V}: 9}}\n---\n",
+        12,
+        f"---\n  watching: {{{V}: 1}}\nwatching: {{{V}: 12}}\n---\n",
+    ),
+]
+
+
+@pytest.mark.parametrize(("text", "seconds", "written"), WATCHED_ROWS)
+def test_2389_set_watched_writes_the_entry_as_the_client_does(
+    text: str, seconds: float, written: str
+) -> None:
+    # Each row's answer is the one setWatched in frontend/src/lib/panes/video/video.ts gives.
+    assert set_watched(text, V, seconds) == written
+
+
+def _base(text: str) -> str:
+    return hashlib.sha256(unstamped(text).encode("utf-8")).hexdigest()
+
+
+TALK = (
+    "---\nid: a\ncreated: 2026-08-06T12:00:00+00:00\ntype: Note\nwatching: {otherVid999: 5}\n"
+    f"modified: 2026-08-06T12:00:00+00:00\n---\n# Talk\n\n{'A long transcript line.\n' * 3500}"
+)
+
+
+async def test_2389_the_watching_route_sets_one_entry_in_a_note_past_64_kib(
+    client: AsyncClient, vault: Path
+) -> None:
+    (vault / "talk.md").write_text(TALK)
+    body = {"id": V, "seconds": 75.4, "base": _base(TALK)}
+
+    response = await client.put("/api/watching/talk.md", json=body)
+
+    assert response.status_code == 200
+    on_disk = (vault / "talk.md").read_text()
+    assert response.json() == {"path": "talk.md", "content": on_disk}
+    assert unstamped(on_disk) == unstamped(set_watched(TALK, V, 75))
+    assert fields(on_disk)["modified"]
+
+
+async def test_2389_the_watching_route_refuses_a_base_the_disk_moved_past(
+    client: AsyncClient, vault: Path
+) -> None:
+    theirs = TALK + "Written elsewhere.\n"
+    (vault / "talk.md").write_text(theirs)
+
+    response = await client.put(
+        "/api/watching/talk.md", json={"id": V, "seconds": 75, "base": _base(TALK)}
+    )
+
+    assert response.status_code == 409
+    assert (vault / "talk.md").read_text() == theirs
+
+
+async def test_2389_the_watching_route_answers_a_stale_base_when_the_disk_holds_the_entry(
+    client: AsyncClient, vault: Path
+) -> None:
+    held = set_watched(TALK, V, 75)
+    (vault / "talk.md").write_text(held)
+
+    response = await client.put(
+        "/api/watching/talk.md", json={"id": V, "seconds": 75, "base": _base(TALK)}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["content"] == held
+    assert (vault / "talk.md").read_text() == held
+
+
+@pytest.mark.parametrize(
+    ("path", "body", "status"),
+    [
+        ("talk.md", {"id": "short", "seconds": 5, "base": "x"}, 422),
+        ("talk.md", {"id": "ÄbcdefghijK", "seconds": 5, "base": "x"}, 422),
+        ("talk.md", {"id": V, "seconds": -1, "base": "x"}, 422),
+        ("talk.md", {"id": V, "seconds": "Infinity", "base": "x"}, 422),
+        ("talk.md", {"id": V, "seconds": 5}, 422),
+        ("gone.md", {"id": V, "seconds": 5, "base": "x"}, 404),
+    ],
+)
+async def test_2389_the_watching_route_refuses_a_bad_ask_before_any_write(
+    client: AsyncClient, vault: Path, path: str, body: dict[str, object], status: int
+) -> None:
+    (vault / "talk.md").write_text(TALK)
+
+    response = await client.put(f"/api/watching/{path}", json=body)
+
+    assert response.status_code == status
+    assert (vault / "talk.md").read_text() == TALK

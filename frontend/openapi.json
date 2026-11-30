@@ -9735,6 +9735,56 @@
         }
       }
     },
+    "/api/watching/{path}": {
+      "put": {
+        "summary": "Save Watching",
+        "description": "Set one video's entry in a note's `watching:` field, conditional on `base`.\n\nIts body stays small for any note, as a browser refuses a keepalive past 64 KiB (#2389).",
+        "operationId": "save_watching_api_watching__path__put",
+        "parameters": [
+          {
+            "name": "path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Path"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Watched"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Note"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/dump": {
       "post": {
         "summary": "Capture Dump",
@@ -21302,6 +21352,32 @@
         ],
         "title": "Version",
         "description": "A note's full text at one change."
+      },
+      "Watched": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{11}$",
+            "title": "Id"
+          },
+          "seconds": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Seconds"
+          },
+          "base": {
+            "type": "string",
+            "title": "Base"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "seconds",
+          "base"
+        ],
+        "title": "Watched",
+        "description": "One video's second, set into a note's `watching:` field."
       },
       "Water": {
         "properties": {
