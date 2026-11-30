@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { positive } from "@/components/finance/finance-budget-tab";
+import { readAfresh } from "@/lib/core/read-retry";
 import { fetchGoals, moveLeftover } from "@/lib/panes/finance/finance-plans-api";
 import { money } from "@/lib/panes/finance/finance-words";
 
@@ -70,7 +71,7 @@ export function MoveLeftover({
       setBusy(false);
     }
     setOpen(false);
-    await queries.invalidateQueries({ queryKey: ["finance"] });
+    await readAfresh(queries, ["finance"]);
   }
 
   return (

@@ -112,3 +112,33 @@ test("#1037 an assign that cannot happen says why", async ({ page }) => {
 
   await expect(finance.getByText(/only 100\s€ not reserved on DKB Personal Saving/)).toBeVisible();
 });
+
+test("#2155 a plan confirmed while the plans list's first read is on its way shows in that list", async ({
+  page,
+}) => {
+  // The list's first answer is the one from before the confirm; only the page's sight of it waits.
+  let confirmed = false;
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  let reads = 0;
+  const { finance, sentTo } = await openPlans(page, {
+    "GET /api/finance/plans": async () => {
+      const json = confirmed ? [{ ...PROPOSAL, id: 3, reserves: false, share: null }] : [];
+      if (reads++ === 0) await gate;
+      return { json };
+    },
+    "GET /api/finance/plans/proposals": async () => ({ json: confirmed ? [] : [PROPOSAL] }),
+    "POST /api/finance/plans": async () => {
+      confirmed = true;
+      return { status: 201, json: { id: 3 } };
+    },
+  });
+  await finance.getByRole("button", { name: "Confirm Haftpflicht" }).waitFor();
+
+  await page.keyboard.press("1");
+  await expect.poll(() => sentTo("POST /api/finance/plans")).toHaveLength(1);
+  await expect(finance.getByRole("button", { name: "Confirm Haftpflicht" })).toHaveCount(0);
+  release();
+
+  await expect(finance.getByRole("button", { name: "Edit Haftpflicht" })).toBeVisible();
+});

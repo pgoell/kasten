@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { type BookBeside, ChangedOnDisk, type Mention, saveNote, updateNote } from "@/lib/core/api";
+import { readAfresh } from "@/lib/core/read-retry";
 import { bookType } from "@/lib/notes/links/note-path";
 import { noteBase } from "@/lib/notes/note-base";
 import { readField, setField } from "@/lib/notes/text/note-frontmatter";
@@ -249,8 +250,8 @@ export function useGuardedWrites({
 
         queryClient.setQueryData(["note", note], written.content);
         // The row leaves the unlinked group and the line joins the links.
-        void queryClient.invalidateQueries({ queryKey: ["mentions"] });
-        void queryClient.invalidateQueries({ queryKey: ["search"] });
+        void readAfresh(queryClient, ["mentions"]);
+        void readAfresh(queryClient, ["search"]);
         return null;
       }),
     [queryClient, write, focusedNote],

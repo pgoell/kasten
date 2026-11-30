@@ -12,6 +12,7 @@ import { importPage } from "@/lib/capture/clip";
 import { flush as flushOutbox, keep } from "@/lib/capture/outbox";
 import { fetchTerminals, type SearchHit } from "@/lib/core/api";
 import { readClock } from "@/lib/core/clock";
+import { readAfresh } from "@/lib/core/read-retry";
 import { mapPanes, openInFocused } from "@/lib/panes/layout/pane-contents";
 import type { Layout, Pane } from "@/lib/panes/layout/panes";
 import { paneOpeners } from "@/lib/panes/layout/use-pane-commands";
@@ -89,7 +90,7 @@ export function usePrompts({
 
       if (made !== null) {
         queryClient.setQueryData(["note", made.path], made.content);
-        void queryClient.invalidateQueries({ queryKey: ["files"] });
+        void readAfresh(queryClient, ["files"]);
       }
 
       setClipPrompt(false);

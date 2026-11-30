@@ -1,9 +1,10 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { ReviewDecks } from "@/components/review/review-decks";
 import { ReviewSession } from "@/components/review/review-session";
 import * as api from "@/lib/core/api";
+import { readAfresh } from "@/lib/core/read-retry";
 import type { Deck } from "@/lib/review/review";
 
 const DECKS = "99 Misc/01 Config/decks.md";
@@ -287,5 +288,68 @@ describe("the overview's limits alert can try again (#1170)", () => {
     await settle(61_000);
     expect(screen.getByRole("alert")).toHaveTextContent(ALERT);
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+});
+
+describe("readAfresh reads a list again after a write (#2155)", () => {
+  /** A list whose reads answer by hand, each with the vault's state when it was asked. */
+  function list() {
+    let vault = ["old"];
+    const answers: (() => void)[] = [];
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const queryFn = vi.fn(() => {
+      const held = [...vault];
+      return new Promise<string[]>((resolve) => answers.push(() => resolve(held)));
+    });
+    const observer = new QueryObserver(client, { queryKey: ["files"], queryFn });
+    const stop = observer.subscribe(() => {});
+    const answerAll = async () => {
+      while (answers.length > 0) answers.shift()?.();
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    return {
+      client,
+      queryFn,
+      stop,
+      answerAll,
+      write: () => (vault = ["old", "new"]),
+      shown: () => client.getQueryData(["files"]),
+    };
+  }
+
+  it("#2155 U1 a first read in flight before the write is followed by a fresh read", async () => {
+    const { client, queryFn, stop, answerAll, write, shown } = list();
+    write();
+    const done = readAfresh(client, ["files"]);
+    await answerAll();
+    await answerAll();
+    await done;
+    expect(shown()).toEqual(["old", "new"]);
+    expect(queryFn).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it("#2155 U2 a list that has answered is read once more, as a plain invalidate reads it", async () => {
+    const { client, queryFn, stop, answerAll, write, shown } = list();
+    await answerAll();
+    write();
+    const done = readAfresh(client, ["files"]);
+    await answerAll();
+    await done;
+    expect(shown()).toEqual(["old", "new"]);
+    expect(queryFn).toHaveBeenCalledTimes(2);
+    stop();
+  });
+
+  it("#2155 U3 a waiter on the first read gets its answer, not a cancel", async () => {
+    const { client, stop, answerAll, write } = list();
+    const waiter = client.ensureQueryData({ queryKey: ["files"] });
+    write();
+    const done = readAfresh(client, ["files"]);
+    await answerAll();
+    await expect(waiter).resolves.toEqual(["old"]);
+    await answerAll();
+    await done;
+    stop();
   });
 });

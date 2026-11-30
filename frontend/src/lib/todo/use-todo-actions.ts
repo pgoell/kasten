@@ -2,6 +2,7 @@ import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { type Dispatch, type SetStateAction, useCallback, useRef } from "react";
 import type { SearchHit, TodoHit, TodoRow } from "@/lib/core/api";
 import { readClock } from "@/lib/core/clock";
+import { readAfresh } from "@/lib/core/read-retry";
 import { newId, parseTodo, type TodoState } from "@/lib/todo/todo";
 import { listedLines } from "@/lib/todo/todo-agent";
 import {
@@ -101,8 +102,8 @@ export function useTodoActions({
    * `["files"]` too, since `cycleTodoAside` can make today's daily note.
    */
   const todosWritten = useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: ["todos"] });
-    void queryClient.invalidateQueries({ queryKey: ["files"] });
+    void readAfresh(queryClient, ["todos"]);
+    void readAfresh(queryClient, ["files"]);
   }, [queryClient]);
 
   const rowOf: RowOf = useCallback(

@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { readAfresh } from "@/lib/core/read-retry";
 import { fetchSync, requestPull, type SyncStatus } from "@/lib/panes/finance/finance-budget-api";
 
 /** How often the status is read again while a "pull now" waits for the bank job. */
@@ -27,7 +28,7 @@ export function usePull(onNotice: (text: string | undefined) => void) {
   const waited = useRef(false);
 
   useEffect(() => {
-    if (waited.current && !waiting) void queries.invalidateQueries({ queryKey: ["finance"] });
+    if (waited.current && !waiting) void readAfresh(queries, ["finance"]);
     waited.current = waiting;
   }, [waiting, queries]);
 
@@ -44,7 +45,7 @@ export function usePull(onNotice: (text: string | undefined) => void) {
     } finally {
       setAsking(false);
     }
-    await queries.invalidateQueries({ queryKey: ["finance", "sync"] });
+    await readAfresh(queries, ["finance", "sync"]);
   }
 
   return { status, pull, asking, waiting };

@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { readAfresh } from "@/lib/core/read-retry";
 import {
   type Category,
   fetchCategories,
@@ -48,7 +49,7 @@ export function useCategorySort(onNotice: (text: string | undefined) => void) {
     }
     // The lists wait for their fresh read, so the cursor's next row is the one shown; the
     // budget's figures follow in their own time.
-    void queries.invalidateQueries({ queryKey: ["finance"] });
+    void readAfresh(queries, ["finance"]);
     try {
       await Promise.all(
         ["to-sort", "transactions"].map((list) =>
