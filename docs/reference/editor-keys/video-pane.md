@@ -80,12 +80,13 @@ when that note is open, so text typed and not yet saved stays.
 
 A playing video also writes its second as the page goes: a reload, a closed
 browser tab, or a phone sending the page to the background. That write is one
-request the browser sends after the page has gone, built on the note as this
-page last read it, so a note changed since is left as it is. It writes nothing
+small request the browser sends after the page has gone, which sets only the
+`watching:` entry ([`PUT /api/watching/{path}`](/reference/http-api/notes.md)),
+so it carries a note of any size. It names the note as this page last read it,
+so a note changed since is left as it is. It writes nothing
 while the video's note holds unsaved typed text, so that text's own save goes
 through. A reload brings the pane back before the write lands, so a player not
-yet played or moved takes a second written after it opened. A note over 64 KiB
-keeps its second on a reload or a closed tab only from the last pause (#2389).
+yet played or moved takes a second written after it opened.
 
 Keyed by the video's own id and not by
 where the link sits, so reordering the note moves nothing and two lectures in

@@ -175,6 +175,24 @@ kept. jj failing, or missing from the box, never fails a save: the note matters
 more than the record of it. See
 [Recover an earlier version of a note](/how-to/recover-an-earlier-version.md).
 
+## PUT /api/watching/{path}
+
+Sets one video's second in the note's `watching:` field and writes nothing
+else. The video pane sends it with keepalive as the page goes, since a browser
+refuses a keepalive body past 64 KiB and this body stays small for any note
+(#2389):
+
+```json
+{ "id": "dQw4w9WgXcQ", "seconds": 75.4, "base": "9f86d081…" }
+```
+
+`id` is the video's eleven YouTube characters and `seconds` a number from 0, or
+the answer is `422`. The entry takes the whole seconds; under one second drops
+it, and the other videos' entries stay. `base` is required and works as the
+`PUT` above: a note changed past it is a `409` and stays as it was, and a stale
+base over a note that already holds the entry is a `200` with nothing written.
+The write is stamped, recorded and answered as that `PUT` is.
+
 ## POST /api/files/{path}
 
 Starts a new note. The URL carries the path. The body is optional and carries
