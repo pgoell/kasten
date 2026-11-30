@@ -134,6 +134,8 @@ export function useBookView(o: {
     /** The note's `reading:` as this view last read it, and every place this view reported. */
     let disk: string | undefined;
     const reported = new Set<string>();
+    /** Whether a move is the catch-up's own, which writes nothing back. */
+    let following = false;
 
     function onRelocate(event: Event) {
       const { reason, index, range } = (
@@ -157,7 +159,7 @@ export function useBookView(o: {
       last = cfi;
       // The first move is init's own navigation, not a turn.
       // Reporting it would write the note on every open.
-      if (first) return;
+      if (first || following) return;
       reported.add(cfi);
       onMovedRef.current(placeOf(view, cfi));
     }
@@ -176,10 +178,16 @@ export function useBookView(o: {
       disk = cfi;
       // A page turned while the read was out is the reader's choice, and it stands.
       if (!elsewhere || last !== at) return;
-      await view.goTo(cfi).catch((error_: unknown) => {
-        // A cfi this edition has not got leaves the reader where they were.
-        if (!isError(error_)) throw error_;
-      });
+      following = true;
+      await view
+        .goTo(cfi)
+        .catch((error_: unknown) => {
+          // A cfi this edition has not got leaves the reader where they were.
+          if (!isError(error_)) throw error_;
+        })
+        .finally(() => {
+          following = false;
+        });
     }
     const onVisible = () => void catchUp();
     document.addEventListener("visibilitychange", onVisible);

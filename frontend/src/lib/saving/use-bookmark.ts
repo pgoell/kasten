@@ -25,7 +25,7 @@ export function useBookmark(
 } {
   /** Where each reader got to, with nothing having written it. */
   const pending = useRef(new Map<string, Place>());
-  /** One timer per note, cleared and restarted by every `moved`. */
+  /** One timer per note, armed by the first `moved` since the last write. */
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   /** The cfi of the last position this session put on disk, per note. */
   const sent = useRef(new Map<string, string>());

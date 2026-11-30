@@ -126,7 +126,18 @@ describe("useBookmark", () => {
     expect(bookmark.write).not.toHaveBeenCalled();
   });
 
-  it("writes on pagehide, and once when the page is also hidden", async () => {
+  it("writes on pagehide alone", async () => {
+    const bookmark = renderBookmark();
+    bookmark.moved(NOTE, "cfi-a");
+
+    act(() => {
+      window.dispatchEvent(new Event("pagehide"));
+    });
+
+    expect(bookmark.leave).toHaveBeenCalledWith(NOTE, "cfi-a");
+  });
+
+  it("writes once when the page is hidden and then goes", async () => {
     const bookmark = renderBookmark();
     bookmark.moved(NOTE, "cfi-a");
 

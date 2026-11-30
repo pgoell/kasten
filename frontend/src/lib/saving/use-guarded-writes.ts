@@ -71,7 +71,8 @@ function restoreRefusal(note: string, focused: FocusedWriting): string | undefin
 
 /**
  * Writes into a note nobody is typing in: reader and video positions, highlights, links, restores.
- * They share one queue, so none races another into the same file.
+ * They share one queue, so none races another into the same file; the writes on page hide go
+ * around it, since a page about to freeze cannot wait its turn, and their base refuses a lost race.
  */
 export function useGuardedWrites({
   focusedNote,
@@ -177,8 +178,8 @@ export function useGuardedWrites({
         queryClient.setQueryData(["note", note], written.content);
         return true;
       } catch (error) {
-        // Refused over a newer text, or the request died with the page.
-        if (error instanceof ChangedOnDisk || error instanceof TypeError) return false;
+        // Refused over a newer text, the note gone, or the request died with the page.
+        if (error instanceof Error) return false;
         throw error;
       }
     },
