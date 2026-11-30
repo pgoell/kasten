@@ -43,6 +43,21 @@ export function lineAbove(note: string, at: LineAt): string | null {
 }
 
 /**
+ * Where `at`, the line taken out of the text that became `sent`, sits in `landed`, the text the
+ * vault kept: a first save stamps frontmatter above it (#2173). Kept as is where the two texts
+ * differ from the line above `at` down, so the undo refuses rather than guess.
+ */
+export function landedAt(sent: string, landed: string, at: LineAt): LineAt {
+  const before = sent.split("\n");
+  const after = landed.split("\n");
+  const shift = after.length - before.length;
+  const from = Math.max(at.line - 2, 0);
+  const same =
+    from + shift >= 0 && before.slice(from).every((line, i) => after[from + shift + i] === line);
+  return same ? { line: at.line + shift, text: at.text } : at;
+}
+
+/**
  * The note with `at.text` put back as line `at.line`, when the line above it is
  * still `above`. Null stands for the top of the note, so `at.line` must be 1.
  */

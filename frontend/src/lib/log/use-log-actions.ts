@@ -5,6 +5,7 @@ import { readAfresh } from "@/lib/core/read-retry";
 import {
   dayNote,
   type LineAt,
+  landedAt,
   lineAbove,
   removeLine,
   replaceLine,
@@ -36,29 +37,29 @@ function busyOf(
   return null;
 }
 
-/** Makes the note from `body` where `listed` lacks it, else changes it; the landed text goes in its query. */
+/** Makes the note from `body` where `listed` lacks it, else changes it; answers the landed text, which goes in its query. */
 async function landWrite(
   queryClient: QueryClient,
   path: string,
   guarded: (text: string) => string | null,
   body: string | undefined,
   listed: string[] | undefined,
-): Promise<boolean> {
+): Promise<string | null> {
   if (body !== undefined && !(listed ?? []).includes(path)) {
     const made = guarded(body);
-    if (made === null) return false;
+    if (made === null) return null;
     try {
       const note = await createNote(path, made);
       queryClient.setQueryData(["note", path], note.content);
-      return true;
+      return note.content;
     } catch (error) {
       if (!(error instanceof NoteExists)) throw error;
     }
   }
   const written = await updateNote(path, guarded);
-  if (written === null) return false;
+  if (written === null) return null;
   queryClient.setQueryData(["note", path], written.content);
-  return true;
+  return written.content;
 }
 
 /**
@@ -81,19 +82,19 @@ export function useLogActions({
 
   /**
    * One change to a note, or the note made from `body` when the listing lacks it.
-   * A note made meanwhile (`NoteExists`) is changed instead, as the drink write does. Answers whether it landed.
+   * A note made meanwhile (`NoteExists`) is changed instead, as the drink write does. Answers the landed text, or null.
    */
   const logWrite = useCallback(
     async (
       path: string,
       change: (text: string) => string | { why: string },
       body?: string,
-    ): Promise<boolean> => {
+    ): Promise<string | null> => {
       setNotice(undefined);
       const before = busyOf(focusedNote, path);
       if (before !== null) {
         setNotice(`Nothing logged: ${before}`);
-        return false;
+        return null;
       }
 
       let why = "";
@@ -111,38 +112,39 @@ export function useLogActions({
         return next;
       };
 
+      let landed: string | null;
       try {
-        const landed = await write(path, () => landWrite(queryClient, path, guarded, body, data));
-        if (!landed) {
-          setNotice(`Nothing logged: ${why}`);
-          return false;
-        }
+        landed = await write(path, () => landWrite(queryClient, path, guarded, body, data));
       } catch (error) {
         // A 500, the network, or refused over its base three times.
         setNotice(
           `Nothing logged: ${error instanceof Error ? error.message : "the vault refused the write"}`,
         );
-        return false;
+        return null;
+      }
+      if (landed === null) {
+        setNotice(`Nothing logged: ${why}`);
+        return null;
       }
 
       void readAfresh(queryClient, ["log"]);
       void readAfresh(queryClient, ["files"]);
-      return true;
+      return landed;
     },
     [data, write, focusedNote, setNotice, queryClient],
   );
 
   const addLine = useCallback(
-    (day: string, line: string): Promise<boolean> => {
+    async (day: string, line: string): Promise<boolean> => {
       const { path, body } = dayNote(day);
-      return logWrite(path, (text) => appendUnder(text, LOG_HEADING, line), body);
+      return (await logWrite(path, (text) => appendUnder(text, LOG_HEADING, line), body)) !== null;
     },
     [logWrite],
   );
 
   const editLine = useCallback(
-    (day: string, at: LineAt, next: string): Promise<boolean> =>
-      logWrite(dayNote(day).path, (text) => replaceLine(text, at, next)),
+    async (day: string, at: LineAt, next: string): Promise<boolean> =>
+      (await logWrite(dayNote(day).path, (text) => replaceLine(text, at, next))) !== null,
     [logWrite],
   );
 
@@ -150,12 +152,16 @@ export function useLogActions({
     async (day: string, at: LineAt): Promise<boolean> => {
       // Read from the text the removal is made to, which is the one that lands.
       let above: string | null = null;
-      const done = await logWrite(dayNote(day).path, (text) => {
+      let sent = "";
+      const landed = await logWrite(dayNote(day).path, (text) => {
         above = lineAbove(text, at);
-        return removeLine(text, at);
+        const next = removeLine(text, at);
+        if (typeof next === "string") sent = next;
+        return next;
       });
-      if (done) setRemoved({ day, at, above });
-      return done;
+      if (landed === null) return false;
+      setRemoved({ day, at: landedAt(sent, landed, at), above });
+      return true;
     },
     [logWrite],
   );
@@ -163,7 +169,8 @@ export function useLogActions({
   const undoDelete = useCallback(async (): Promise<boolean> => {
     if (removed === undefined) return false;
     const { day, at, above } = removed;
-    const done = await logWrite(dayNote(day).path, (text) => restoreLine(text, at, above));
+    const done =
+      (await logWrite(dayNote(day).path, (text) => restoreLine(text, at, above))) !== null;
     // Kept on a refusal, so the undo can be asked again once the note allows it.
     if (done) setRemoved(undefined);
     return done;

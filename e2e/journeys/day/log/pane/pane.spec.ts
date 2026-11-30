@@ -3,6 +3,7 @@ import {
   caretLine,
   findNote,
   leader,
+  noteText,
   openApp,
   phone,
   plus,
@@ -25,6 +26,8 @@ import {
 } from "../log.ts";
 
 const editForm = (page: Page) => page.locator(".log-pane-edit");
+/** Whether today's note on disk has frontmatter, which a first save writes into a bare note (#2173). */
+const stamped = async (vault: string) => (await noteText(vault, daily(TODAY))).startsWith("---\n");
 
 test("#624 Today shows each kind against its goal and the food day grouped by meal", async ({
   page,
@@ -138,6 +141,25 @@ test("#624 d deletes the row under the cursor and Undo puts it back", async ({ p
   await pane.getByRole("button", { name: "Undo" }).click();
   await expect.poll(() => lines(stack.vault)).toEqual(DAY);
 });
+
+for (const how of ["leader", "palette"] as const) {
+  test(`#2173 on a note with no frontmatter, d then ${how === "leader" ? "u" : "Undo"} puts the line back where it was, vim ${how === "leader" ? "on" : "off"}`, async ({
+    page,
+    stack,
+  }) => {
+    const pane = await logPane(page, stack.vault, how);
+    expect(await stamped(stack.vault)).toBe(false);
+    await pane.focus();
+    await page.keyboard.press("j");
+    await page.keyboard.press("d");
+    await expect.poll(() => lines(stack.vault)).toEqual([DAY[0], ...DAY.slice(2)]);
+    expect(await stamped(stack.vault)).toBe(true);
+    if (how === "leader") await page.keyboard.press("u");
+    else await pane.getByRole("button", { name: "Undo" }).click();
+    await expect.poll(() => lines(stack.vault)).toEqual(DAY);
+    await expect(page.getByTestId("notice")).toHaveCount(0);
+  });
+}
 
 test("#624 o opens the day's note at the entry's line", async ({ page, stack }) => {
   const pane = await logPane(page, stack.vault);
@@ -352,6 +374,21 @@ test.describe("on a phone", () => {
     await pane.getByRole("button", { name: "☕ 2" }).tap();
     await editForm(page).getByRole("button", { name: "Delete" }).tap();
     await expect.poll(() => lines(stack.vault)).toEqual([DAY[0], ...DAY.slice(2)]);
+    await expect(page.getByTestId("notice")).toHaveCount(0);
+  });
+
+  test("#2173 on a note with no frontmatter, a row tapped, Delete, then Undo puts the line back", async ({
+    page,
+    stack,
+  }) => {
+    const pane = await logPane(page, stack.vault, "phone");
+    expect(await stamped(stack.vault)).toBe(false);
+    await pane.getByRole("button", { name: "☕ 2" }).tap();
+    await editForm(page).getByRole("button", { name: "Delete" }).tap();
+    await expect.poll(() => lines(stack.vault)).toEqual([DAY[0], ...DAY.slice(2)]);
+    expect(await stamped(stack.vault)).toBe(true);
+    await pane.getByRole("button", { name: "Undo" }).tap();
+    await expect.poll(() => lines(stack.vault)).toEqual(DAY);
     await expect(page.getByTestId("notice")).toHaveCount(0);
   });
 });
