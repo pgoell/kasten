@@ -47,7 +47,15 @@ function localTime(moment: Date): string {
   return `${local}${offset < 0 ? "-" : "+"}${pad(offset / 60)}:${pad(offset % 60)}`;
 }
 
-type FocusedWriting = { path: string | undefined; isWriting: (note: string) => boolean };
+/** Under the 64 KiB a browser lets a keepalive request's body carry, with room for the other fields. */
+const KEEPALIVE_BYTES = 60_000;
+
+type FocusedWriting = {
+  path: string | undefined;
+  isWriting: (note: string) => boolean;
+  /** Whether the focused note holds typed text not yet sent. */
+  unsaved?: boolean;
+};
 
 function restoreRefusal(note: string, focused: FocusedWriting): string | undefined {
   if (heldText(note) !== undefined) return "That note holds text not yet saved";
@@ -163,6 +171,38 @@ export function useGuardedWrites({
       });
     },
     [writePosition, focusedNote],
+  );
+
+  /**
+   * Keeps a playing video's position as the page goes: one keepalive PUT on the text this page last read,
+   * so a note changed since is refused rather than overwritten. Unsaved typed text wins (#2202).
+   */
+  const leavePosition = useCallback(
+    (note: string, id: string, seconds: number) => {
+      const focused = focusedNote.current;
+      if (note === "" || focused.isWriting(note) || (focused.path === note && focused.unsaved))
+        return;
+      const text = queryClient.getQueryData<string>(["note", note]);
+      if (text === undefined) return;
+      const next = setWatched(text, id, seconds);
+      if (next === text) return;
+      const base = noteBase(text);
+      // A browser refuses a keepalive body past 64 KiB; sent plain, a hide the page survives still writes (#2389).
+      const fits =
+        new TextEncoder().encode(JSON.stringify({ content: next, base })).length < KEEPALIVE_BYTES;
+      void saveNote(note, next, fits, base).then(
+        (written) => {
+          // The page stayed: as `keepPosition` on landing, so no older mark puts its second back.
+          queryClient.setQueryData(["note", note], written.content);
+          setMark((held) => (held?.note === note ? undefined : held));
+        },
+        // Refused over a newer text, or the request died with the page: nobody is left to tell.
+        (error: unknown) => {
+          if (!(error instanceof ChangedOnDisk || error instanceof TypeError)) throw error;
+        },
+      );
+    },
+    [queryClient, focusedNote],
   );
 
   /**
@@ -296,6 +336,7 @@ export function useGuardedWrites({
     moved,
     flush,
     keepPosition,
+    leavePosition,
     takeHighlight,
     linkMentionOf,
     restoreOf,

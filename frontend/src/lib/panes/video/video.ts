@@ -93,3 +93,14 @@ export function namedVideo(
     nonEmpty((videoData as { video_id?: unknown } | null | undefined)?.video_id) ?? held;
   return { named, elsewhere: named !== undefined && named !== own };
 }
+
+/** The frame's open: its video, its URL, and the note's second it opened at (none for an asked one). */
+export type Opened = { id: string; url: string; start: number | undefined };
+
+/**
+ * Whether a player not run or moved since it opened takes `kept`, a second written after its note was
+ * read: the keepalive of the page before a reload lands after this page's read (#2202).
+ */
+export function takesLater(was: Opened, kept: number, at: number, running: boolean): boolean {
+  return was.start === at && !running && kept !== was.start;
+}

@@ -36,8 +36,8 @@ export interface VideoPlayerOptions {
   /** The video in the frame, or undefined while there is none. */
   id: string | undefined;
   frame: RefObject<HTMLIFrameElement | null>;
-  /** Called with the id and where the player got to, whenever it stops. */
-  onWatched: (id: string, seconds: number) => void;
+  /** Called with the id and where the player got to, whenever it stops, and `leaving` as the page goes with it running. */
+  onWatched: (id: string, seconds: number, leaving?: boolean) => void;
   /** A counter: each raise plays or pauses the player. */
   playSignal?: number;
   /**
@@ -176,11 +176,34 @@ export function useVideoPlayer({
 
   // Nothing is reported while the player is on another video: its position is
   // that video's, and the note's entry for this one would take it.
+  const keepable = useCallback(
+    () => second.current > 0 && !ended.current && !elsewhere.current,
+    [],
+  );
   const report = useCallback(() => {
-    if (id !== undefined && second.current > 0 && !ended.current && !elsewhere.current) {
-      onWatchedRef.current(id, second.current);
-    }
-  }, [id]);
+    if (id !== undefined && keepable()) onWatchedRef.current(id, second.current);
+  }, [id, keepable]);
+
+  // A reload or a closed tab runs no cleanup, and a phone closes a hidden tab with no event (#2202).
+  // Only while running, as a stop already wrote; a reload fires both events, and one second goes once.
+  const left = useRef<{ id: string; seconds: number }>(undefined);
+  useEffect(() => {
+    const leave = () => {
+      if (id === undefined || !runningNow.current || !keepable()) return;
+      if (left.current?.id === id && left.current.seconds === second.current) return;
+      left.current = { id, seconds: second.current };
+      onWatchedRef.current(id, second.current, true);
+    };
+    const hidden = () => {
+      if (document.visibilityState === "hidden") leave();
+    };
+    window.addEventListener("pagehide", leave);
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      document.removeEventListener("visibilitychange", hidden);
+    };
+  }, [id, keepable]);
 
   useEffect(() => {
     function heard(event: MessageEvent) {
