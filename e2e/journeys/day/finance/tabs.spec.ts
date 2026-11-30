@@ -87,6 +87,32 @@ const SYNC = {
 };
 const TEGUT = { ...BOOKING, id: 10, counterparty_name: "Tegut", purpose: "Tegut", payee_id: null };
 
+const budgetOf = (groceries: object) => ({
+  ...{ month: "2026-10", share_of_month: "0.8065", categories: [groceries, RENT] },
+  unreserved: { last_month: "120.00", total: "560.00" },
+});
+
+/** Groceries' limit write, held until `release`, answering `status`; the budget read after has it. */
+function heldTake(status = 204) {
+  let release = () => {};
+  const held = new Promise<void>((done) => {
+    release = done;
+  });
+  let taken = false;
+  const over = {
+    "PUT /api/finance/categories/4/limit": async () => {
+      await held;
+      taken = status < 300;
+      return { status };
+    },
+    "GET /api/finance/budget": async () => ({
+      status: 200,
+      json: budgetOf(taken ? { ...GROCERIES, limit: "540.00", suggestion: null } : GROCERIES),
+    }),
+  };
+  return { over, release };
+}
+
 /** Opens the finance pane over the reads the jsdom tests answered, with `over` on top. */
 const open = (page: Page, over: Record<string, Answer> = {}) =>
   openFinance(page, {
@@ -97,10 +123,7 @@ const open = (page: Page, over: Record<string, Answer> = {}) =>
       mine: MINE,
       household: { ...MINE, total: "-20.00" },
     },
-    "GET /api/finance/budget": {
-      ...{ month: "2026-10", share_of_month: "0.8065", categories: [GROCERIES, RENT] },
-      unreserved: { last_month: "120.00", total: "560.00" },
-    },
+    "GET /api/finance/budget": budgetOf(GROCERIES),
     "GET /api/finance/budget/trend": {
       ...{ months: ["2026-09", "2026-10"], categories: [] },
       ...{ totals: ["2400.00", "2100.00"], limits: [null, "2150.00"] },
@@ -182,11 +205,8 @@ test("#1036 on the budget, y takes the suggestion and e edits the limit from the
 
   // Fixed comes first, so Rent is the first row and Groceries the next.
   await page.keyboard.press("j");
-  const reads = sentTo("GET /api/finance/budget?").length;
   await page.keyboard.press("y");
   await expect.poll(() => sentTo("PUT")).toHaveLength(1);
-  // The save closes any limit field once its write lands, then reads the budget again (#2237).
-  await expect.poll(() => sentTo("GET /api/finance/budget?").length).toBeGreaterThan(reads);
   await page.keyboard.press("k");
   await page.keyboard.press("e");
   await limit(finance).fill("1700");
@@ -197,6 +217,76 @@ test("#1036 on the budget, y takes the suggestion and e edits the limit from the
   expect(taken).toMatch(/^PUT \/api\/finance\/categories\/4\/limit .*"540\.00"/);
   expect(typed).toMatch(/^PUT \/api\/finance\/categories\/5\/limit .*"1700"/);
   expect(`${taken} ${typed}`.match(/2026-10/g)).toHaveLength(2);
+});
+
+/** Lets the held write land and waits for the budget read after it, with Groceries' new limit. */
+async function land(finance: Locator, sentTo: (start: string) => string[], release: () => void) {
+  const reads = sentTo("GET /api/finance/budget?").length;
+  release();
+  await expect.poll(() => sentTo("GET /api/finance/budget?").length).toBeGreaterThan(reads);
+  await expect(finance.getByText(/limit 540\s€ cut by 40\s€/)).toBeVisible();
+}
+
+for (const vim of ["on", "off"])
+  test(`#2237 a limit field opened while a y write is in flight keeps its text and keys, vim ${vim}`, async ({
+    page,
+  }) => {
+    await page.addInitScript((mode) => localStorage.setItem("kasten.vim", mode), vim);
+    const { over, release } = heldTake();
+    const { finance, sentTo } = await open(page, over);
+    await budget(page, finance);
+    await page.keyboard.press("j");
+    await page.keyboard.press("y");
+    await expect.poll(() => sentTo("PUT")).toHaveLength(1);
+    await page.keyboard.press("k");
+    await page.keyboard.press("e");
+    await page.keyboard.press("Control+a");
+    await page.keyboard.type("17");
+
+    await land(finance, sentTo, release);
+    await expect(limit(finance)).toBeFocused();
+    await expect(limit(finance)).toHaveValue("17");
+    await page.keyboard.type("00");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => sentTo("PUT")[1]).toMatch(/categories\/5\/limit .*"1700"/);
+    await expect(limit(finance)).toBeHidden();
+    await expect(finance).toBeFocused();
+  });
+
+test("#2237 e on the row whose y write is in flight keeps the field open as it lands", async ({
+  page,
+}) => {
+  const { over, release } = heldTake();
+  const { finance, sentTo } = await open(page, over);
+  await budget(page, finance);
+  await page.keyboard.press("j");
+  await page.keyboard.press("y");
+  await expect.poll(() => sentTo("PUT")).toHaveLength(1);
+  await page.keyboard.press("e");
+  const field = finance.getByRole("textbox", { name: "Groceries limit from October 2026" });
+  await field.fill("600");
+
+  await land(finance, sentTo, release);
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue("600");
+});
+
+test("#2237 a refused y write says so and leaves an open field as it was", async ({ page }) => {
+  const { over, release } = heldTake(500);
+  const { finance, sentTo } = await open(page, over);
+  await budget(page, finance);
+  await page.keyboard.press("j");
+  await page.keyboard.press("y");
+  await expect.poll(() => sentTo("PUT")).toHaveLength(1);
+  await page.keyboard.press("k");
+  await page.keyboard.press("e");
+  await limit(finance).fill("1700");
+
+  release();
+  const notice = page.getByRole("button", { name: "Setting the limit failed with 500" });
+  await expect(notice).toBeVisible();
+  await expect(limit(finance)).toBeFocused();
+  await expect(limit(finance)).toHaveValue("1700");
 });
 
 test("#2070 [ typed through AltGr into a limit stays the field's, and a leader sequence still runs", async ({
@@ -356,6 +446,24 @@ test("#2236 a hover names a sankey node, and Enter opens a category", async ({ p
 
 test.describe("on a phone", () => {
   test.use(phone);
+
+  test("#2237 a limit field tapped open while a taken suggestion's write is in flight stays open", async ({
+    page,
+  }) => {
+    const { over, release } = heldTake();
+    const { finance, sentTo } = await open(page, over);
+    await page.keyboard.press("B");
+    await finance.getByRole("button", { name: /Raise to 540/ }).tap();
+    await expect.poll(() => sentTo("PUT")).toHaveLength(1);
+    await finance.getByRole("button", { name: /^Rent / }).tap();
+    await finance.getByRole("button", { name: /Edit limit/ }).tap();
+    await limit(finance).fill("1700");
+
+    await land(finance, sentTo, release);
+    await expect(limit(finance)).toHaveValue("1700");
+    await finance.getByRole("button", { name: "Save" }).tap();
+    await expect.poll(() => sentTo("PUT")[1]).toMatch(/categories\/5\/limit .*"1700"/);
+  });
 
   test("#1082 a sankey category opens its drilldown by tap", async ({ page }) => {
     const { finance, sentTo } = await open(page);

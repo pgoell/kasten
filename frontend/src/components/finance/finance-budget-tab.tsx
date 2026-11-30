@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { type RefObject, useState } from "react";
+import { type RefObject, useRef, useState } from "react";
 import { Meter, statusWords } from "@/components/finance/finance-meter";
 import type { TabKeys } from "@/components/finance/finance-sort-bar";
 import { readAfresh } from "@/lib/core/read-retry";
@@ -61,6 +61,7 @@ interface RowProps {
   onSelect: () => void;
   onEdit: () => void;
   onSave: (amount: string | null) => void;
+  onTake: (amount: string) => void;
   onCancel: () => void;
 }
 
@@ -110,6 +111,7 @@ function RowActions({
   editing,
   onEdit,
   onSave,
+  onTake,
   onCancel,
 }: Omit<RowProps, "share" | "onSelect">) {
   const suggestion = row.suggestion;
@@ -132,7 +134,7 @@ function RowActions({
         <button
           type="button"
           className="finance-pane-button finance-small finance-suggest"
-          onClick={() => onSave(suggestion.amount)}
+          onClick={() => onTake(suggestion.amount)}
         >
           <kbd>y</kbd> {suggestion.direction === "raise" ? "Raise" : "Lower"} to{" "}
           {euros(suggestion.amount)}
@@ -151,6 +153,7 @@ function BudgetRow({
   onSelect,
   onEdit,
   onSave,
+  onTake,
   onCancel,
 }: RowProps) {
   const spent = Number(row.spent);
@@ -192,6 +195,7 @@ function BudgetRow({
         editing={editing}
         onEdit={onEdit}
         onSave={onSave}
+        onTake={onTake}
         onCancel={onCancel}
       />
     </li>
@@ -227,14 +231,26 @@ export function FinanceBudget({
   });
   const [cursor, setCursor] = useState(0);
   const [editing, setEditing] = useState<number>();
+  // A write lands after renders have moved on: these say which field is open now, and which opening.
+  const open = useRef<number>(undefined);
+  const openings = useRef(0);
+  const show = (id: number | undefined) => {
+    open.current = id;
+    openings.current += 1;
+    setEditing(id);
+  };
   const rows = KINDS.flatMap(({ kind }) =>
     (budget.data?.categories ?? []).filter((row) => row.kind === kind),
   );
   const at = Math.max(0, Math.min(cursor, rows.length - 1));
   const share = Number(budget.data?.share_of_month ?? 0);
 
-  /** Write the limit; a refused one leaves the field open with what was typed. */
-  async function save(row: BudgetCategory, amount: string | null) {
+  /**
+   * Write the limit; a refused one leaves the field open with what was typed. A field's write
+   * closes it only if that opening is still open, and a suggestion's write closes none (#2237).
+   */
+  async function save(row: BudgetCategory, amount: string | null, field: boolean) {
+    const opening = openings.current;
     try {
       await writeLimit(row.id, amount, month);
     } catch (error) {
@@ -243,8 +259,10 @@ export function FinanceBudget({
       return;
     }
     onNotice(undefined);
-    setEditing(undefined);
-    refocus();
+    if (field ? openings.current === opening : open.current === undefined) {
+      if (field) show(undefined);
+      refocus();
+    }
     await readAfresh(queries, ["finance"]);
   }
 
@@ -252,8 +270,8 @@ export function FinanceBudget({
     const row = rows[at];
     if (key === "j" || key === "k")
       setCursor(Math.max(0, Math.min(at + (key === "j" ? 1 : -1), rows.length - 1)));
-    else if (key === "e" && row !== undefined) setEditing(row.id);
-    else if (key === "y" && row?.suggestion != null) void save(row, row.suggestion.amount);
+    else if (key === "e" && row !== undefined) show(row.id);
+    else if (key === "y" && row?.suggestion != null) void save(row, row.suggestion.amount, false);
     else if (key === "s") onSetup();
     else return false;
     return true;
@@ -291,11 +309,12 @@ export function FinanceBudget({
                   onSelect={() => setCursor(index)}
                   onEdit={() => {
                     setCursor(index);
-                    setEditing(row.id);
+                    show(row.id);
                   }}
-                  onSave={(amount) => void save(row, amount)}
+                  onSave={(amount) => void save(row, amount, true)}
+                  onTake={(amount) => void save(row, amount, false)}
                   onCancel={() => {
-                    setEditing(undefined);
+                    show(undefined);
                     refocus();
                   }}
                 />
