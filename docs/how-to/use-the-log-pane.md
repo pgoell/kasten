@@ -100,10 +100,15 @@ when its note has a `## Log`.
   from its first weigh-in in the range to its last. It reads
   as `-1.2 kg` or `+0.4 kg`, with the words `from 83.6 to 82.4 kg`.
 * A small chart for each kind, except a `last` kind, and for kcal, protein,
-  carbs and fat, all the same size: a bar per logged day, the goal as a dashed line. A bar past a
+  carbs and fat, all the same size: a bar per day with a line of that kind, the goal as a dashed line. A bar past a
   ceiling takes the warning colour, and the chart says in words how many days
   went over. A day with no log has no bar and does not count toward an average.
-  The kcal, protein, carbs and fat charts draw a bar only for a day with a food
+  A kind's chart, such as water, coffee or one of your own, draws a bar only for
+  a day with a line of that kind and averages over those days, as
+  `over 3 logged days`, so a day of weight or of food only leaves a gap; a day
+  with no beer line counts as no line, not as a zero. A line whose day sums to
+  0, such as `- 💧 0.04 ml`, still draws a stub. With logged days but no line of
+  a kind, its chart says `no water logged`, with the kind's name. The kcal, protein, carbs and fat charts draw a bar only for a day with a food
   line and average over those days, as `over 27 food days`, so a day of drinks
   only, or of weight only, leaves a gap there. A food line of 0 kcal still
   draws a stub. With logged days but no food line, those four charts say

@@ -142,7 +142,8 @@ test.describe("thirty days, 27 logged", () => {
       expect(await goals(chart(pane, name), 1), name).toHaveLength(1);
     const alcohol = chart(pane, "alcohol");
     expect(await goals(alcohol, 1)).toEqual([]);
-    expect(await marks(alcohol, 30)).toHaveLength(27);
+    // No day holds a beer line, so the chart draws no bar (#2380).
+    expect(await marks(alcohol, 30)).toHaveLength(0);
 
     expect(await agos(chart(pane, "water"), 30, "faded")).toEqual(LOGGED.slice(1));
     expect(await agos(kcal, 30, "faded")).toEqual(LOGGED.slice(1).filter((n) => !OVER.includes(n)));
@@ -189,19 +190,46 @@ test("#804 A8 today with no log yet does not end the streak, an earlier day with
   await expect(tile(pane, "Streak")).toHaveText(["3 days", "in a row within the kcal goal"]);
 });
 
-test("#804 A9 a logged day with no coffee draws a stub, a day with no log draws none", async ({
+for (const width of ["desktop", "phone"]) {
+  test.describe(width, () => {
+    if (width === "phone") test.use(phone);
+    test(`#2380 ${width}: a kind's chart draws a bar only on a day with a line of it, a line that sums to 0 a stub`, async ({
+      page,
+      stack,
+    }) => {
+      const days = {
+        [ago(0)]: ["- 💧 250 ml"],
+        [ago(1)]: ["- ⚖ 70 kg"],
+        [ago(2)]: ["- ☕ 2"],
+        [ago(3)]: ["- 🍽 🔥 1500 kcal"],
+        [ago(4)]: ["- 🍺 1", "- 🥤 0.04 ml", "- 💧 0.04 ml"],
+      };
+      const config = `${LOG}- ⚖ weight: kg, last\n`;
+      const pane = await trends(page, stack.vault, days, { config, narrow: width === "phone" });
+      await expect
+        .poll(() => barsOf(chart(pane, "water"), 7), { timeout: 15_000 })
+        .toEqual([...fed(0), { ago: 4, stub: true }]);
+      expect(await barsOf(chart(pane, "coffee"), 7)).toEqual(fed(2));
+      expect(await barsOf(chart(pane, "alcohol"), 7)).toEqual(fed(4));
+      expect(await barsOf(chart(pane, "juice"), 7)).toEqual([{ ago: 4, stub: true }]);
+      await expect(
+        pane.getByText("coffee: average 2 over 1 logged day, goal at most 3", { exact: true }),
+      ).toBeVisible();
+    });
+  });
+}
+
+test("#2380 a range with logged days but no drink line says no water logged under each drink chart", async ({
   page,
   stack,
 }) => {
-  const pane = await trends(
-    page,
-    stack.vault,
-    { [ago(0)]: ["- 💧 250 ml"], [ago(2)]: ["- ☕ 2"] },
-    { config: LOG },
-  );
-  await expect
-    .poll(() => barsOf(chart(pane, "coffee"), 7), { timeout: 15_000 })
-    .toEqual([{ ago: 0, stub: true }, ...fed(2)]);
+  const config = `${LOG}- ⚖ weight: kg, last\n`;
+  const pane = await trends(page, stack.vault, { [ago(1)]: ["- ⚖ 70 kg"] }, { config });
+  for (const kind of ["water", "coffee", "alcohol", "juice"])
+    await expect(pane.getByText(new RegExp(`^${kind}: no ${kind} logged`))).toBeVisible({
+      timeout: 15_000,
+    });
+  await expect(pane.locator(".log-multiples rect")).toHaveCount(0);
 });
 
 test("#804 A11 the macro split is one stacked bar of three, with shares of kcal adding to 100", async ({
