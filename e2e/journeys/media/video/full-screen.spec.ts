@@ -223,6 +223,117 @@ test("#2160 Space c b typed full screen still opens the file chooser", async ({ 
   await chooser;
 });
 
+/** Holds the browser's exit until `letExit`, counting the asks, so keys typed before it lands show. */
+const gatedExit = (page: Page) =>
+  page.addInitScript(() => {
+    const exit = Document.prototype.exitFullscreen;
+    const w = window as { gates?: (() => void)[] };
+    w.gates = [];
+    Document.prototype.exitFullscreen = function (this: Document) {
+      return new Promise<void>((done) => w.gates?.push(done)).then(() => exit.call(this));
+    };
+  });
+const exitsAsked = (page: Page) =>
+  page.evaluate(() => (window as { gates?: unknown[] }).gates?.length);
+async function letExit(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    for (const done of (window as { gates?: (() => void)[] }).gates ?? []) done();
+  });
+  await expect.poll(() => fullIs(page)).toBe("none");
+}
+const finderInput = (page: Page) =>
+  page.getByRole("dialog", { name: "Find note" }).locator("input");
+
+/** Full screen by f, then `keys` typed while the exit their leader asked for is held back. */
+async function typedInGap(page: Page, keys: string[]): Promise<void> {
+  await gatedExit(page);
+  await watch(page);
+  await page.keyboard.press("f");
+  await expect.poll(() => focusIs(page)).toBe("box");
+  for (const key of keys) await page.keyboard.press(key);
+}
+
+for (const vim of ["on", "off"]) {
+  test(`#2175 keys typed while the exit lands go to the finder once each and in order, with vim ${vim}`, async ({
+    page,
+  }) => {
+    await page.addInitScript((v) => localStorage.setItem("kasten.vim", v), vim);
+    await typedInGap(page, ["Space", "f", "f", "k", "f", "j", "Backspace", "Shift+K"]);
+    await letExit(page);
+
+    await expect(finderInput(page)).toHaveValue("kfK");
+    expect(await got(page)).toEqual([]);
+    expect(await exitsAsked(page)).toBe(1);
+  });
+
+  test(`#2175 a letter typed while the exit lands goes into the note Space k focuses, with vim ${vim}`, async ({
+    page,
+  }) => {
+    await page.addInitScript((v) => localStorage.setItem("kasten.vim", v), vim);
+    const typed = vim === "on" ? ["i", "Q", "Z"] : ["Q", "Z"];
+    await typedInGap(page, ["Space", "k", ...typed]);
+    await letExit(page);
+
+    const editor = page.locator(".cm-content").first();
+    await expect(editor).toBeFocused();
+    await expect.poll(async () => (await editor.innerText()).split("QZ").length).toBe(2);
+    expect(await got(page)).toEqual([]);
+  });
+}
+
+test("#2175 Space f f then at once k, with the exit not held back, types k into the finder", async ({
+  page,
+}) => {
+  await watch(page);
+  await page.keyboard.press("f");
+  await expect.poll(() => focusIs(page)).toBe("box");
+  for (const key of ["Space", "f", "f", "k"]) await page.keyboard.press(key);
+
+  await expect(finderInput(page)).toHaveValue("k");
+  expect(await got(page)).toEqual([]);
+});
+
+test("#2175 after Space a, which moves no focus, a key typed while the exit lands reaches the pane once", async ({
+  page,
+}) => {
+  await typedInGap(page, ["Space", "a", "k"]);
+  expect(await got(page)).toEqual([]);
+  await letExit(page);
+
+  await expect.poll(() => got(page)).toEqual(["playVideo"]);
+  expect(await focusIs(page)).toBe("pane");
+});
+
+test("#2175 a chord typed while the exit lands is not held", async ({ page }) => {
+  await page.addInitScript(() => {
+    const seen: string[] = [];
+    (window as { seen?: string[] }).seen = seen;
+    addEventListener("keydown", (event) => seen.push(event.key));
+  });
+  await typedInGap(page, ["Space", "f", "f", "Control+b", "k"]);
+  const seen = () => page.evaluate(() => (window as { seen?: string[] }).seen?.slice(-2));
+  expect(await seen()).toEqual(["f", "b"]);
+  await letExit(page);
+
+  await expect(finderInput(page)).toHaveValue("k");
+});
+
+test("#2175 an exit that never lands drops its command and gives the held keys to the pane", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Document.prototype.exitFullscreen = () => new Promise(() => {});
+  });
+  await watch(page);
+  await page.keyboard.press("f");
+  await expect.poll(() => focusIs(page)).toBe("box");
+  for (const key of ["Space", "f", "f", "k"]) await page.keyboard.press(key);
+
+  await expect.poll(() => got(page)).toEqual(["playVideo"]);
+  await expect(page.getByRole("dialog", { name: "Find note" })).toHaveCount(0);
+  expect(await fullIs(page)).toBe("box");
+});
+
 test("#914 I1 full screen, Space q closes the video pane", async ({ page }) => {
   await watch(page);
   await page.keyboard.press("f");
@@ -367,6 +478,20 @@ test.describe("on a phone", () => {
     for (const key of ["Space", "f", "f"]) await page.keyboard.press(key);
     await expect.poll(() => fullIs(page)).toBe("none");
     await expect(input).toBeFocused();
+  });
+
+  test("#2175 a keyboard's letter typed while a tapped full screen's exit lands goes to the finder", async ({
+    page,
+  }) => {
+    await gatedExit(page);
+    await watchByTap(page);
+    await headerButton(page).tap();
+    await expect.poll(() => focusIs(page)).toBe("box");
+    for (const key of ["Space", "f", "f", "k"]) await page.keyboard.press(key);
+    await letExit(page);
+
+    await expect(finderInput(page)).toHaveValue("k");
+    expect(await got(page)).toEqual([]);
   });
 
   test("#914 A7 where the browser has no full screen for a box, no button is drawn and f does nothing", async ({
