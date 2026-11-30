@@ -87,6 +87,10 @@ def _reap(children: dict[int, socket.socket]) -> None:
         conn.close()
 
 
+def _own(name: str) -> bool:
+    return name == OWN or name.startswith(OWN + ".")
+
+
 def _serve(conn: socket.socket, request: dict, fds: list[int]) -> None:
     code = 1
     try:
@@ -105,8 +109,15 @@ def _serve(conn: socket.socket, request: dict, fds: list[int]) -> None:
         print(f"pid {os.getpid()}")
         os.environ.update(request["env"])
         os.chdir(request["cwd"])
-        for name in [name for name in sys.modules if name == OWN or name.startswith(OWN + ".")]:
+        for name in [name for name in sys.modules if _own(name)]:
             del sys.modules[name]
+        loaded = set(sys.modules)
+        import kasten_backend.main  # noqa: F401, PLC0415
+
+        # harness.spec.ts reads this as the proof a fork skips the import, which a time bound
+        # could not give on a busy runner (#2392).
+        again = sorted(name for name in sys.modules if name not in loaded and not _own(name))
+        print(f"imported after the fork: {' '.join(again) or 'none'}")
         uvicorn.run("kasten_backend.main:app", host="127.0.0.1", port=0)
         code = 0
     except SystemExit as stop:
