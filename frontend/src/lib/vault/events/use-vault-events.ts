@@ -27,19 +27,23 @@ function dailySet(paths: string[] | undefined): string | undefined {
     .join("\n");
 }
 
-/** Per client, the lists waiting for a read that is out to land, so each asks once more however many events came. */
+/** Per client, the queries waiting for a read that is out to land, so each asks once more however many events came. */
 const askAfterRead = new WeakMap<QueryClient, Set<string>>();
 
-/** Runs `ask` once no read of `list` is out: one sent before a write lacks it (#2273, #2386). */
-function askAgain(queryClient: QueryClient, list: string, ask: () => void): void {
+/**
+ * Runs `ask` once no read of `queryKey` is out: one sent before a write lacks it (#2273, #2386).
+ * `exact`, so a note's history read neither arms nor holds the note's own ask (#2398).
+ */
+function askAgain(queryClient: QueryClient, queryKey: string[], ask: () => void, exact = false) {
   const waiting = askAfterRead.get(queryClient) ?? new Set<string>();
   askAfterRead.set(queryClient, waiting);
-  if (waiting.has(list)) return;
-  waiting.add(list);
+  const id = queryKey.join("\u0000");
+  if (waiting.has(id)) return;
+  waiting.add(id);
   const unsubscribe = queryClient.getQueryCache().subscribe(() => {
-    if (queryClient.isFetching({ queryKey: [list] }) > 0) return;
+    if (queryClient.isFetching({ queryKey, exact }) > 0) return;
     unsubscribe();
-    waiting.delete(list);
+    waiting.delete(id);
     ask();
   });
 }
@@ -50,7 +54,7 @@ function askAgain(queryClient: QueryClient, list: string, ask: () => void): void
  */
 function reread(queryClient: QueryClient, list: string): void {
   if (queryClient.isFetching({ queryKey: [list] }) > 0) {
-    askAgain(queryClient, list, () => reread(queryClient, list));
+    askAgain(queryClient, [list], () => reread(queryClient, list));
   }
   queryClient.invalidateQueries({ queryKey: [list] }, { cancelRefetch: false });
 }
@@ -63,25 +67,43 @@ function refreshTodos(queryClient: QueryClient, fresh = false): void {
   if (pressRunning()) return;
   // A read already out joins this ask and may predate the write, so ask again when it lands (#2273).
   if (!fresh && queryClient.isFetching({ queryKey: ["todos"] }) > 0)
-    askAgain(queryClient, "todos", () => refreshTodos(queryClient));
+    askAgain(queryClient, ["todos"], () => refreshTodos(queryClient));
   queryClient.invalidateQueries({ queryKey: ["todos"] }, { cancelRefetch: fresh });
 }
 
-/** Reads a note again, unless it is the focused one and its pane refuses: a refusal means unsaved edits. */
+/** Reads a note again, unless it is the focused one and its pane refuses: a refusal means unsaved edits. Says whether it asked. */
 function rereadNote(
   queryClient: QueryClient,
   note: string,
   focused: FocusedNote,
   onDeclined: () => void,
-): void {
+): boolean {
   const { path, reconcile, isConflicted } = focused;
   // reconcile also says yes for a conflicted note (#269), whose diff needs a fresh read.
   const conflicted = note === path && isConflicted();
   if (note !== path || reconcile()) {
     queryClient.invalidateQueries({ queryKey: ["note", note] }, { cancelRefetch: false });
     if (conflicted) onDeclined();
-  } else {
-    onDeclined();
+    return true;
+  }
+  onDeclined();
+  return false;
+}
+
+/**
+ * A written note read again. A read already out joins the ask and may predate the write, so the note
+ * is asked once more when it lands, through the pane focused then: typing in between refuses it (#2398).
+ */
+function rereadWritten(
+  queryClient: QueryClient,
+  note: string,
+  focus: () => FocusedNote,
+  onDeclined: () => void,
+): void {
+  const key = ["note", note];
+  const out = queryClient.isFetching({ queryKey: key, exact: true }) > 0;
+  if (rereadNote(queryClient, note, focus(), onDeclined) && out) {
+    askAgain(queryClient, key, () => rereadWritten(queryClient, note, focus, onDeclined), true);
   }
 }
 
@@ -99,10 +121,10 @@ function rereadNotes(queryClient: QueryClient, focused: FocusedNote, onDeclined:
 function refreshWritten(
   queryClient: QueryClient,
   event: VaultEvent,
-  focused: FocusedNote,
+  focus: () => FocusedNote,
   onDeclined: () => void,
 ): void {
-  rereadNote(queryClient, event.path, focused, onDeclined);
+  rereadWritten(queryClient, event.path, focus, onDeclined);
   // Todos reach the pane without a reload.
   refreshTodos(queryClient);
   // Any write can move a link, so the graph asks again; background graphs just go stale.
@@ -139,7 +161,7 @@ function refreshLogNote(queryClient: QueryClient, change: VaultEvent["change"]):
 function onVaultEvent(
   queryClient: QueryClient,
   event: VaultEvent,
-  focused: FocusedNote,
+  focus: () => FocusedNote,
   onDeclined: () => void,
 ): void {
   // A write to the todo store touches no note: only the todos are stale (#2191).
@@ -156,7 +178,7 @@ function onVaultEvent(
   // A note on screen may hold text the vault moved past, so its query refetches. The focused
   // pane is asked first: a refusal means it holds unsaved edits a reload would wipe.
   if (event.change === "written") {
-    refreshWritten(queryClient, event, focused, onDeclined);
+    refreshWritten(queryClient, event, focus, onDeclined);
   } else {
     // A moved folder or deleted note changes no todo line, but can change its project.
     refreshTodos(queryClient);
@@ -228,7 +250,7 @@ export function useVaultEvents(focusedNote: RefObject<FocusedNote>, onDeclined: 
     };
     stream.onmessage = (message) => {
       const event = parseVaultEvent(message.data);
-      if (event !== null) onVaultEvent(queryClient, event, focusedNote.current, onDeclined);
+      if (event !== null) onVaultEvent(queryClient, event, () => focusedNote.current, onDeclined);
     };
     return () => {
       stream.close();

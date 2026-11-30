@@ -495,3 +495,148 @@ describe("a stream open reads each cached note again through the pane's reconcil
     );
   });
 });
+
+type Live = { path?: string; reconciles: boolean };
+const pane = ({ path, reconciles }: Live) => ({
+  path,
+  isWriting: () => false,
+  reconcile: () => log.push("reconcile") > 0 && reconciles,
+  isConflicted: () => false,
+});
+
+/** The route's ref: a step replaces its pane, as a render does. */
+function LiveFocus({ focus }: { focus: { current: ReturnType<typeof pane> } }) {
+  useVaultEvents(focus, () => log.push("declined"));
+  return null;
+}
+
+/** a.md's reads and what the pane was asked as `steps` run with its first read out (`held` false: let go first). */
+async function noteReads(
+  steps: (VaultEvent | "open" | (() => Partial<Live>))[],
+  live: Live,
+  held = true,
+) {
+  const focus = { current: pane(live) };
+  const client = new QueryClient();
+  const out: (() => void)[] = [];
+  let reads = 0;
+  const queryFn = () => {
+    reads += 1;
+    return new Promise<string>((resolve) => out.push(() => resolve("text")));
+  };
+  const stop = new QueryObserver(client, { queryKey: ["note", "a.md"], queryFn }).subscribe(
+    () => {},
+  );
+  render(
+    <QueryClientProvider client={client}>
+      <LiveFocus focus={focus} />
+    </QueryClientProvider>,
+  );
+  const settle = async () => {
+    for (let go = out.shift(); go; go = out.shift()) {
+      go();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+  };
+  if (!held) await settle();
+  log.length = 0;
+  for (const step of steps) {
+    if (step === "open") FakeStream.last?.onopen?.();
+    else if (typeof step === "function") focus.current = pane({ ...live, ...step() });
+    else FakeStream.last?.send(step);
+  }
+  await settle();
+  stop();
+  return { reads, asked: log.filter((call) => /^(reconcile|declined)$/.test(call)) };
+}
+
+describe("a write event while a note read is out asks again once it lands, through the pane then focused (#2398)", () => {
+  const a = written("a.md");
+  it.each([
+    ["one event", [a], 2, ["reconcile", "reconcile"]],
+    [
+      "three events, one read more",
+      [a, a, a],
+      2,
+      ["reconcile", "reconcile", "reconcile", "reconcile"],
+    ],
+    ["no event", [], 1, []],
+    [
+      "a stream open joins the first read: a page load reads the note once",
+      ["open"],
+      1,
+      ["reconcile"],
+    ],
+  ] as const)("%s", async (_name, steps, reads, asked) => {
+    expect(await noteReads([...steps], { path: "a.md", reconciles: true })).toEqual({
+      reads,
+      asked,
+    });
+  });
+
+  it("with no read out, an event asks at once and no more", async () => {
+    expect(await noteReads([a], { path: "a.md", reconciles: true }, false)).toEqual({
+      reads: 2,
+      asked: ["reconcile"],
+    });
+  });
+
+  it.each([
+    [
+      "a pane refusing by the second ask is declined, the note unread",
+      true,
+      { reconciles: false },
+      1,
+      ["reconcile", "reconcile", "declined"],
+    ],
+    [
+      "a note unfocused by the second ask is read without asking a pane",
+      true,
+      { path: "b.md" },
+      2,
+      ["reconcile"],
+    ],
+    [
+      "a pane that refused at the event queues no second ask",
+      false,
+      { reconciles: true },
+      1,
+      ["reconcile", "declined"],
+    ],
+  ] as const)("%s", async (_name, reconciles, then, reads, asked) => {
+    expect(await noteReads([a, () => then], { path: "a.md", reconciles })).toEqual({
+      reads,
+      asked,
+    });
+  });
+
+  it("a history read out arms nothing, only the note read does", async () => {
+    const client = new QueryClient();
+    let reads = 0;
+    let answer = () => {};
+    const history = new QueryObserver(client, {
+      queryKey: ["note", "a.md", "history"],
+      queryFn: () => new Promise<string[]>((resolve) => (answer = () => resolve([]))),
+    }).subscribe(() => {});
+    const note = new QueryObserver(client, {
+      queryKey: ["note", "a.md"],
+      queryFn: async () => {
+        reads += 1;
+        return "text";
+      },
+    }).subscribe(() => {});
+    render(
+      <QueryClientProvider client={client}>
+        <LiveFocus focus={{ current: pane({ reconciles: true }) }} />
+      </QueryClientProvider>,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    FakeStream.last?.send(a);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    answer();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    history();
+    note();
+    expect(reads).toBe(2);
+  });
+});

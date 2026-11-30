@@ -11,6 +11,32 @@ export const welcomeFile = (vault: string) => join(vault, "Welcome.md");
 export const welcome = (vault: string) => readFile(welcomeFile(vault), "utf8");
 export const focused = (page: Page) => page.locator(".cm-content:focus");
 
+/** The text of the editor on screen, or null before it draws. */
+export const shown = (page: Page) =>
+  page.evaluate(() => {
+    type Tiled = { cmTile?: { root: { view: { state: { doc: { toString(): string } } } } } };
+    const drawn = [...document.querySelectorAll<HTMLElement>(".cm-content")].find(
+      (content) => content.offsetParent !== null,
+    );
+    return (drawn as Tiled | undefined)?.cmTile?.root.view.state.doc.toString() ?? null;
+  });
+
+export const isWelcome = (url: URL) => decodeURIComponent(url.pathname) === "/api/files/Welcome.md";
+
+/** Counts the PUTs of Welcome; `held` keeps each one back until the returned call lets them go. */
+export async function puts(page: Page, held = false) {
+  let release = () => {};
+  const gate = held ? new Promise<void>((resolve) => (release = resolve)) : Promise.resolve();
+  const seen = { count: 0, release: () => release() };
+  await page.route(isWelcome, async (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    seen.count += 1;
+    await gate;
+    await route.fallback();
+  });
+  return seen;
+}
+
 /** Writes a note as another program would, through a hidden file and a rename as vaultWith does: written in place, a read can catch it empty (#2335). */
 export async function outside(file: string, text = OUTSIDE): Promise<void> {
   const hidden = join(dirname(file), `.${basename(file)}.tmp`);
@@ -39,7 +65,7 @@ interface Conflict {
 }
 
 /** Counts each event about Welcome the page's stream handler has run, on `window.welcomeEvents`. */
-function countWelcomeEvents() {
+export function countWelcomeEvents() {
   const counted = window as unknown as { welcomeEvents: number };
   counted.welcomeEvents = 0;
   const Real = window.EventSource;
@@ -56,7 +82,7 @@ function countWelcomeEvents() {
   };
 }
 
-const welcomeEvents = (page: Page) =>
+export const welcomeEvents = (page: Page) =>
   page.evaluate(() => (window as unknown as { welcomeEvents: number }).welcomeEvents);
 
 /**
@@ -79,17 +105,14 @@ export async function conflicted(
   let released = false;
   let readsAfter = 0;
   await page.addInitScript(countWelcomeEvents);
-  await page.route(
-    (url) => decodeURIComponent(url.pathname) === "/api/files/Welcome.md",
-    async (route) => {
-      if (route.request().method() === "GET" && released) readsAfter += 1;
-      if (route.request().method() !== "PUT") return route.fallback();
-      puts += 1;
-      if (puts === 1) mine = route.request().postDataJSON().content;
-      await held;
-      await route.fallback();
-    },
-  );
+  await page.route(isWelcome, async (route) => {
+    if (route.request().method() === "GET" && released) readsAfter += 1;
+    if (route.request().method() !== "PUT") return route.fallback();
+    puts += 1;
+    if (puts === 1) mine = route.request().postDataJSON().content;
+    await held;
+    await route.fallback();
+  });
   await openApp(page);
   await openNote(page, "Welcome");
   await first?.();
