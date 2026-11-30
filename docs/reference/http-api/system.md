@@ -116,6 +116,10 @@ digest is what lets it tell its own write coming back from someone else's:
 kasten's writes are reported like any other, and nothing here tries to know
 which was which.
 
+Nothing is replayed: a change made before the stream opened, or while it was
+down, is never sent. So the web client, on each open, reads again the file
+list, the log, the todos and every note it holds.
+
 Two lines are not events. A `retry:` field goes out first, telling the browser
 to wait 30 seconds before opening the stream again, and a comment line goes out
 every 30 seconds so that a quiet connection does not read as a dead one to the
