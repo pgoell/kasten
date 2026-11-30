@@ -283,7 +283,8 @@ test("#2237 a refused y write says so and leaves an open field as it was", async
   await limit(finance).fill("1700");
 
   release();
-  await expect(finance.getByText(/failed with 500/)).toBeVisible();
+  const notice = page.getByRole("button", { name: "Setting the limit failed with 500" });
+  await expect(notice).toBeVisible();
   await expect(limit(finance)).toBeFocused();
   await expect(limit(finance)).toHaveValue("1700");
 });
@@ -454,7 +455,7 @@ test.describe("on a phone", () => {
     await page.keyboard.press("B");
     await finance.getByRole("button", { name: /Raise to 540/ }).tap();
     await expect.poll(() => sentTo("PUT")).toHaveLength(1);
-    await finance.getByRole("button", { name: "Rent", exact: true }).tap();
+    await finance.getByRole("button", { name: /^Rent / }).tap();
     await finance.getByRole("button", { name: /Edit limit/ }).tap();
     await limit(finance).fill("1700");
 
