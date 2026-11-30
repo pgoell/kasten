@@ -207,7 +207,7 @@ for (const vim of ["on", "off", "phone"]) {
       page,
       stack,
     }) => {
-      const rows = ["| #v1_2 | [[2024]] | 1 | WH-07 |", "| #area51 | [[2025]] | 2 | `v1_2` |"];
+      const rows = ["| #v1_2 | [[2024]] | 1 | WH-07 |", "| #area51 | [[2025]] | 2 | `draft` |"];
       const table = `${"| x ".repeat(4)}|\n${"| - ".repeat(4)}|\n${rows.join("\n")}\n| **#v1_2** | [[2024]] | 3 | #v1_2 done |\n`;
       await vaultWith(stack.vault, {
         "2024.md": "",
@@ -225,7 +225,7 @@ for (const vim of ["on", "off", "phone"]) {
             "#area51" + left,
             "2025" + left,
             "2" + right,
-            "v1_2|left|c|",
+            "draft|left|c|",
             "#v1_2" + left,
             "2024" + left,
             "3" + right,
