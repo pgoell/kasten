@@ -62,8 +62,10 @@ function keyHold(pane: RefObject<HTMLElement | null>) {
       stopWait();
       if (held === null) return;
       if (!pane.current?.contains(document.activeElement)) return release();
+      // Out of the focus event: a picker focuses its field from an effect, where React would set
+      // a controlled field's value back after each typed key.
       const moved = (event: FocusEvent) => {
-        if (!pane.current?.contains(event.target as Node)) release();
+        if (!pane.current?.contains(event.target as Node)) setTimeout(release);
       };
       document.addEventListener("focusin", moved);
       const timer = setTimeout(release, SETTLE_MS);

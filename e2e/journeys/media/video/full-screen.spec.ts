@@ -277,6 +277,8 @@ for (const vim of ["on", "off"]) {
     const editor = page.locator(".cm-content").first();
     await expect(editor).toBeFocused();
     await expect.poll(async () => (await editor.innerText()).split("QZ").length).toBe(2);
+    // With vim on, the i went to vim, not into the text.
+    expect(await editor.innerText()).not.toContain("iQZ");
     expect(await got(page)).toEqual([]);
   });
 }
@@ -311,8 +313,8 @@ test("#2175 a chord typed while the exit lands is not held", async ({ page }) =>
     addEventListener("keydown", (event) => seen.push(event.key));
   });
   await typedInGap(page, ["Space", "f", "f", "Control+b", "k"]);
-  const seen = () => page.evaluate(() => (window as { seen?: string[] }).seen?.slice(-2));
-  expect(await seen()).toEqual(["f", "b"]);
+  const seen = () => page.evaluate(() => (window as { seen?: string[] }).seen?.slice(-3));
+  expect(await seen()).toEqual(["f", "Control", "b"]);
   await letExit(page);
 
   await expect(finderInput(page)).toHaveValue("k");
