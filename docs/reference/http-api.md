@@ -9,8 +9,8 @@ status: stable
 
 # HTTP API
 
-The backend serves one hundred and seventy endpoints under `/api/`.
-Eighty-eight read, eighty-one write, and one streams. The interactive schema is at `/docs` while the backend
+The backend serves one hundred and seventy-one endpoints under `/api/`.
+Eighty-eight read, eighty-two write, and one streams. The interactive schema is at `/docs` while the backend
 runs, and the machine-readable one at `/openapi.json`.
 
 The agent's routes sit under `/agent/`, and they are documented on their own page,

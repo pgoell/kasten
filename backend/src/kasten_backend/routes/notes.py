@@ -2,6 +2,8 @@
 
 import asyncio
 import hashlib
+import math
+import re
 from typing import TYPE_CHECKING, Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -11,7 +13,7 @@ from kasten_backend import agent
 from kasten_backend.change import vault_change, vault_write
 from kasten_backend.config import Settings, get_settings
 from kasten_backend.folders import create_note
-from kasten_backend.frontmatter import bases, reserved, stamp, unstamped
+from kasten_backend.frontmatter import bases, field, reserved, set_field, stamp, unstamped
 from kasten_backend.vault import (
     read_settled,
     relative_path,
@@ -21,6 +23,7 @@ from kasten_backend.vault import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 router = APIRouter()
@@ -115,12 +118,65 @@ async def save_file(
     path: str, edit: NoteSave, settings: Annotated[Settings, Depends(get_settings)]
 ) -> Note:
     """Write one note back to the vault, conditional on `base` when one is sent."""
+    # A label unlike the plain save's opens a change for the restore, and the
+    # next plain save opens another, which seals the restore in its own.
+    suffix = "" if edit.restored_from is None else f" (restored from {edit.restored_from})"
+    return await _save(settings, path, edit.base, lambda _: edit.content, suffix)
+
+
+class Watched(BaseModel):
+    """One video's second, set into a note's `watching:` field."""
+
+    id: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{11}$")]
+    """The YouTube id of the video."""
+
+    seconds: Annotated[float, Field(ge=0, allow_inf_nan=False)]
+    """How far in the player stood. Under one second drops the video's entry."""
+
+    base: str
+    """As a save's: the note is refused when the disk has moved past it."""
+
+
+@router.put("/api/watching/{path:path}")
+async def save_watching(
+    path: str, watched: Watched, settings: Annotated[Settings, Depends(get_settings)]
+) -> Note:
+    """Set one video's entry in a note's `watching:` field, conditional on `base`.
+
+    Its body stays small for any note, as a browser refuses a keepalive past 64 KiB (#2389).
+    """
+    return await _save(
+        settings, path, watched.base, lambda text: set_watched(text, watched.id, watched.seconds)
+    )
+
+
+_PAIR = re.compile(r"([\w-]{11})\s*:\s*(\d+)", re.ASCII)
+"""One `id: seconds` pair, as `PAIR` in frontend/src/lib/panes/video/video.ts."""
+
+
+def set_watched(text: str, video: str, seconds: float) -> str:
+    """`text` with one video's position written in, the others kept: `setWatched` in video.ts."""
+    held = {pair[1]: int(pair[2]) for pair in _PAIR.finditer(field(text, "watching") or "")}
+    at = math.floor(seconds)
+    if at > 0:
+        held[video] = at
+    else:
+        held.pop(video, None)
+    pairs = ", ".join(f"{name}: {second}" for name, second in held.items())
+    return set_field(text, "watching", f"{{{pairs}}}")
+
+
+async def _save(
+    settings: Settings, path: str, base: str | None, change: Callable[[str], str], suffix: str = ""
+) -> Note:
+    """Write `change` of the note on disk, refused with a 409 when `base` names no text there."""
     async with vault_write():
         note = resolve_note(settings.vault_path, path)
         if note is None:
             raise HTTPException(status_code=404, detail="No such note")
 
         current = note.read_text(encoding="utf-8")
+        new = change(current)
         # Served text has every CR turned to LF, but a client that sent CR names the bytes (#1470).
         texts = {current, note.read_bytes().decode("utf-8")}
         relative = relative_path(settings.vault_path, note)
@@ -129,30 +185,23 @@ async def save_file(
             for text in texts
             for found in ([unstamped(text)] if reserved(relative) else bases(text))
         ]
-        if edit.base is not None and edit.base not in {
+        if base is not None and base not in {
             hashlib.sha256(text.encode("utf-8")).hexdigest() for text in candidates
         }:
             held = any(
-                edit.content == text
+                new == text
                 if reserved(relative)
-                else unstamped(stamp(edit.content, current)) == unstamped(text)
+                else unstamped(stamp(new, current)) == unstamped(text)
                 for text in texts
             )
             if not held:
                 raise HTTPException(status_code=409, detail="Changed on disk")
             return Note(path=path, content=current)
 
-        content = edit.content if reserved(relative) else stamp(edit.content, current)
-
-        # A label unlike the plain save's opens a change for the restore, and the
-        # next plain save opens another, which seals the restore in its own.
-        label = relative
-        if edit.restored_from is not None:
-            label = f"{relative} (restored from {edit.restored_from})"
-
-        async with vault_change(settings.vault_path, label):
+        content = new if reserved(relative) else stamp(new, current)
+        async with vault_change(settings.vault_path, relative + suffix):
             # A client that sent a CR chose its own endings; its next base names them (#1470).
-            write_note(note, content, as_sent="\r" in edit.content)
+            write_note(note, content, as_sent="\r" in new)
 
     return Note(path=path, content=content)
 

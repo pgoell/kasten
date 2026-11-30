@@ -214,6 +214,26 @@ def _list(content: str, name: str) -> list[str]:
     return [name for name in names if name]
 
 
+def set_field(content: str, name: str, value: str) -> str:
+    """`content` with `name` set to `value` on one line, as `setField` in note-frontmatter.ts.
+
+    Cuts on LF only, as the client does, so it takes the text a client is served.
+    """
+    line = f"{name}: {value}"
+    lines = content.split("\n")
+    end = closing(lines)
+    if end is None:
+        return "\n".join([FENCE, line, FENCE, content])
+    block = lines[1:end]
+    at = next((i for i, held in enumerate(block) if _key(held) == name), None)
+    block = (
+        [*block, line]
+        if at is None
+        else [line if i == at else held for i, held in enumerate(block)]
+    )
+    return "\n".join([FENCE, *block, FENCE, *lines[end + 1 :]])
+
+
 def with_type(content: str) -> str:
     """`content` with `type: Note` written where its block has none, and nothing else changed.
 

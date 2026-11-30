@@ -7,7 +7,14 @@ import {
   useEffect,
   useState,
 } from "react";
-import { type BookBeside, ChangedOnDisk, type Mention, saveNote, updateNote } from "@/lib/core/api";
+import {
+  type BookBeside,
+  ChangedOnDisk,
+  type Mention,
+  saveNote,
+  saveWatching,
+  updateNote,
+} from "@/lib/core/api";
 import { readAfresh } from "@/lib/core/read-retry";
 import { bookType } from "@/lib/notes/links/note-path";
 import { noteBase } from "@/lib/notes/note-base";
@@ -46,9 +53,6 @@ function localTime(moment: Date): string {
   const pad = (n: number) => String(Math.floor(Math.abs(n))).padStart(2, "0");
   return `${local}${offset < 0 ? "-" : "+"}${pad(offset / 60)}:${pad(offset % 60)}`;
 }
-
-/** Under the 64 KiB a browser lets a keepalive request's body carry, with room for the other fields. */
-const KEEPALIVE_BYTES = 60_000;
 
 type FocusedWriting = {
   path: string | undefined;
@@ -174,8 +178,8 @@ export function useGuardedWrites({
   );
 
   /**
-   * Keeps a playing video's position as the page goes: one keepalive PUT on the text this page last read,
-   * so a note changed since is refused rather than overwritten. Unsaved typed text wins (#2202).
+   * Keeps a playing video's position as the page goes: one keepalive PUT naming the text this page last read,
+   * so a note changed since is refused. Unsaved typed text wins (#2202).
    */
   const leavePosition = useCallback(
     (note: string, id: string, seconds: number) => {
@@ -184,13 +188,8 @@ export function useGuardedWrites({
         return;
       const text = queryClient.getQueryData<string>(["note", note]);
       if (text === undefined) return;
-      const next = setWatched(text, id, seconds);
-      if (next === text) return;
-      const base = noteBase(text);
-      // A browser refuses a keepalive body past 64 KiB; sent plain, a hide the page survives still writes (#2389).
-      const fits =
-        new TextEncoder().encode(JSON.stringify({ content: next, base })).length < KEEPALIVE_BYTES;
-      void saveNote(note, next, fits, base).then(
+      if (setWatched(text, id, seconds) === text) return;
+      void saveWatching(note, id, seconds, noteBase(text)).then(
         (written) => {
           // The page stayed: as `keepPosition` on landing, so no older mark puts its second back.
           queryClient.setQueryData(["note", note], written.content);

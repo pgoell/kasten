@@ -388,6 +388,23 @@ export async function saveNote(
   return data;
 }
 
+/** Sets one video's second in a note's `watching:` field, with keepalive: the body stays small for any note (#2389). */
+export async function saveWatching(
+  path: string,
+  id: string,
+  seconds: number,
+  base: string,
+): Promise<Note> {
+  const { data, response } = await client.PUT("/api/watching/{path}", {
+    params: { path: { path } },
+    body: { id, seconds, base },
+    keepalive: true,
+  });
+  if (response.status === 409) throw new ChangedOnDisk();
+  if (!data) throw new Error(`PUT /api/watching/${path} failed with ${response.status}`);
+  return data;
+}
+
 /**
  * Retries on `ChangedOnDisk` up to three tries, re-running `change` on the fresh text. `change` answering null means nothing to write.
  */
