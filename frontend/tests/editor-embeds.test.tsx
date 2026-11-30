@@ -111,9 +111,15 @@ describe("an embedded note and the note preview past CodeMirror's first parse (#
     const { container } = starved(embedding(long).ui);
     await act(async () => {});
     const view = nested(container);
-    // The outer note's scroll moves the embed's viewport, as this does.
-    act(() => view.dispatch({ effects: EditorView.scrollIntoView(long.length) }));
-    await act(async () => {});
+    // The outer note's scroll moves the embed's viewport, as this does. Its parse, a microtask
+    // timed by Date.now, gets a held clock so a loaded box cannot run out its 200 ms (#2377).
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now());
+    try {
+      act(() => view.dispatch({ effects: EditorView.scrollIntoView(long.length) }));
+      await act(async () => {});
+    } finally {
+      clock.mockRestore();
+    }
 
     expect(view.viewport.to).toBe(long.length);
     expect(rawHeadings(view)).toEqual([]);

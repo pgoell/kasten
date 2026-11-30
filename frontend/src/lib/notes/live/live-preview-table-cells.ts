@@ -127,7 +127,7 @@ function markedText(state: EditorState, node: SyntaxNode): Span[] | null {
     ...span,
     ...(span.image ? {} : { class: span.class ? `${className} ${span.class}` : className }),
     ...(address === undefined ? {} : { address }),
-    ...(node.name === "Link" ? { name: true as const } : {}),
+    ...(node.name === "Link" && !span.image ? { name: true as const } : {}),
   }));
 }
 
