@@ -225,7 +225,7 @@ export function TodoPane({
     editing,
     all.map((row) => row.hit),
   );
-  // Into Done this week too, which stays open while the edit is there, as a line under the cursor stays in view (#2089).
+  // Into Done this week too, held open and deaf to a tap while the edit is there: Obsidian keeps the cursor's line in view (#2089).
   const open = doneOpen || foldRows.some((row) => row.hit === edited);
   // What `j` and `k` walk: a folded row is not on screen, so the cursor does not stop on it.
   const rows = open ? all : groupRows;
@@ -544,7 +544,7 @@ export function TodoPane({
           actions={actions}
           doneWeek={foldRows}
           doneOpen={open}
-          onDoneFold={() => setDoneOpen(!doneOpen)}
+          onDoneFold={() => open === doneOpen && setDoneOpen(!doneOpen)}
         />
       )}
 

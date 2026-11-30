@@ -214,6 +214,11 @@ place until a second has passed with no press, so `x` then `x` cycles the same
 row: done becomes plain words, then an open todo again. A phone draws no box
 on these rows.
 
+`i` on one of its rows turns it into its line, as on any row. An edit whose
+todo is done elsewhere follows it here: the heading unfolds by itself and stays
+unfolded while the edit sits in it, and a tap on it changes nothing until the
+edit ends, when the fold goes back to how it was.
+
 ### The legend
 
 The footer of the open list draws the seven state boxes, each with its count. Open, doing, review,

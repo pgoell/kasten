@@ -143,7 +143,7 @@ test("#2089 Escape after the move gives the keys back to the list", async ({ pag
   await expect(page.locator(`${TODO_ROW}:focus`)).toHaveCount(1);
 });
 
-test("#2089 a tap that closes the fold while the edit sits in it leaves the fold open and the edit there", async ({
+test("#2089 a tap that closes the fold while the edit sits in it leaves the fold open and the edit there, and the fold folds once the edit ends", async ({
   page,
   stack,
 }) => {
@@ -153,6 +153,10 @@ test("#2089 a tap that closes the fold while the edit sits in it leaves the fold
   await fold(page).click();
   await expect(fold(page)).toHaveAttribute("aria-expanded", "true");
   await expect(draft(page)).toHaveValue(/^- \[ \] water the red plums /);
+  await draft(page).focus();
+  await page.keyboard.press("Escape");
+  await expect(draft(page)).toHaveCount(0);
+  await expect(fold(page)).toHaveAttribute("aria-expanded", "false");
 });
 
 test("#2089 i on a done row in the open fold turns it into its line, keys in it", async ({
