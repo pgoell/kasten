@@ -179,6 +179,12 @@ function fortnight(reads: Reads, value: (day: LogDay) => number, days = reads.da
   });
 }
 
+/** A bar card's caption with no bar: `no <what> logged` when the fortnight holds logged days, else `nothing logged`. */
+function emptyCaption(reads: Reads, what: string): string {
+  const logged = fortnight(reads, () => 0).length > 0;
+  return `${logged ? `no ${what}` : "nothing"} logged in 14 days`;
+}
+
 function todayDayOf(reads: Reads): LogDay | undefined {
   return reads.days.find((day) => day.date === reads.today);
 }
@@ -192,13 +198,11 @@ function foodCard(reads: Reads, commands: EditorCommands): Card {
   const over =
     goal?.type === "ceiling" ? bars.filter(({ amount }) => overMax(amount, goal)).length : 0;
   const bound = goal?.type === "floor" ? "at least" : "at most";
-  // A fortnight with days logged but no food line says so, since drinks are logged, just no food.
-  const loggedIn14 = daysBack(reads.today, 14).some((date) => byDate.has(date));
   return {
     key: "food",
     caption:
       bars.length === 0
-        ? `${loggedIn14 ? "no food" : "nothing"} logged in 14 days`
+        ? emptyCaption(reads, "food")
         : fortnightCaption("kcal per day, 14 days", goal, over),
     name: "Food",
     target: "the log",
@@ -287,14 +291,17 @@ function waterCard(reads: Reads, commands: EditorCommands): Card {
   const day = todayDayOf(reads);
   const ml = kind === undefined ? 0 : totalOf(kind, day);
   const goal = kind?.goal;
-  const bars = kind === undefined ? [] : fortnight(reads, (logged) => totalOf(kind, logged));
+  // As Food: a day with no water line, such as one of weight only, draws no bar (#2149).
+  const watered = reads.days.filter((logged) => logged.entries.some((e) => e.kind === "water"));
+  const bars =
+    kind === undefined ? [] : fortnight(reads, (logged) => totalOf(kind, logged), watered);
   const over =
     goal?.type === "ceiling" ? bars.filter(({ amount }) => overMax(amount, goal)).length : 0;
   return {
     key: "water",
     caption:
       bars.length === 0
-        ? "nothing logged in 14 days"
+        ? emptyCaption(reads, "water")
         : fortnightCaption("water per day, 14 days", goal, over),
     name: "Water",
     target: "the log",

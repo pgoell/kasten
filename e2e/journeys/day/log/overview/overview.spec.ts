@@ -106,7 +106,7 @@ test.describe("the overview's words", () => {
   }) => {
     await vaultWith(stack.vault, {
       "99 Misc/01 Config/log.md": "- 🍽 food: kcal max 2200, protein min 120\n- 💧 water: 250 ml\n",
-      [daily(today())]: logged("- 🍽 🔥 1240 kcal 🥩 84 g"),
+      [daily(today())]: logged("- 🍽 🔥 1240 kcal 🥩 84 g\n- 💧 500 ml"),
     });
     await overview(page);
     await expect(card(page, "Today").locator(".overview-ring-label")).toHaveText([
@@ -228,11 +228,43 @@ test.describe("the overview's Food card counts food days only", () => {
     await overview(page);
     await expect
       .poll(() => barsOf(card(page, "Water").getByRole("img"), 14))
-      .toContainEqual({ ago: 1, stub: false });
+      .toEqual([{ ago: 1, stub: false }]);
     await expect(card(page, "Food").locator(".overview-caption")).toHaveText(
       "no food logged in 14 days",
     );
     expect(await barsOf(card(page, "Food").getByRole("img"), 14)).toEqual([]);
+  });
+
+  test("#2149 a day of coffee or of weight only draws no Water bar", async ({ page, stack }) => {
+    await vaultWith(stack.vault, {
+      "99 Misc/01 Config/log.md": `${CONFIG}- ☕ coffee: 1\n`,
+      [daily(plus(-1))]: logged("- 💧 500 ml"),
+      [daily(plus(-2))]: logged("- ☕ 1"),
+      [daily(plus(-3))]: logged("- ⚖ 70 kg"),
+      [daily(plus(-4))]: logged("- 💧 250 ml\n- ⚖ 71 kg"),
+    });
+    await overview(page);
+    await expect
+      .poll(() => barsOf(card(page, "Water").getByRole("img"), 14))
+      .toEqual([
+        { ago: 1, stub: false },
+        { ago: 4, stub: false },
+      ]);
+  });
+
+  test("#2149 a fortnight with logged days but no water line says no water logged and draws no bar", async ({
+    page,
+    stack,
+  }) => {
+    await vaultWith(stack.vault, {
+      "99 Misc/01 Config/log.md": CONFIG,
+      [daily(plus(-2))]: logged("- ⚖ 70 kg"),
+    });
+    await overview(page);
+    await expect(card(page, "Water").locator(".overview-caption")).toHaveText(
+      "no water logged in 14 days",
+    );
+    expect(await barsOf(card(page, "Water").getByRole("img"), 14)).toEqual([]);
   });
 });
 
