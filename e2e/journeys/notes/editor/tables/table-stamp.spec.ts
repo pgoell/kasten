@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
-import { caretLine } from "../../../harness/app.ts";
-import { test } from "../../../harness/stack.ts";
+import { caretLine } from "../../../../harness/app.ts";
+import { test } from "../../../../harness/stack.ts";
 import { LINED, onDisk, pad, RAGGED, rowEnd, SAVE, stamped, TYPED_C, typeInLast } from "./table.ts";
 
 // The note has no frontmatter, so its first save stamps one on top of the table while the

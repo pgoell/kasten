@@ -48,6 +48,11 @@ describe("table kinds", () => {
     expect(isNumericColumn(["", "-"])).toBe(false);
   });
 
+  it("#2375 a cell that names something, read as null, keeps its column off the numbers", () => {
+    expect(isNumericColumn(["1", null, "2"])).toBe(false);
+    expect(isNumericColumn([null])).toBe(false);
+  });
+
   it("#792 I7 a dash cell says nothing, as an empty one does", () => {
     expect(isBlank("--")).toBe(true);
     expect(isBlank("  ")).toBe(true);

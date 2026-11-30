@@ -146,12 +146,13 @@ keeps what you typed, and it stays ragged until you edit the table again.
 
 On screen a table is drawn as a table: sans at 13 px, a strong rule above the
 head row and hairlines between the rows, and each column's text on the side its
-dashes ask for. A column whose filled cells are all numbers sits on the right in
-figures of one width; an empty cell shows a dash, which is drawn and never
-written; a cell that reads as an id or a code name (`WH-07`, `us-east-1`) is set
-in mono, unless it holds a link, whose text keeps the body font. A line that
-starts `Table: ` straight under the last row is the table's caption, drawn small
-and muted under it with the `Table: ` hidden. A table wider
+dashes ask for. A column whose filled cells are all numbers, none of them a
+link, sits on the right in figures of one width; an empty cell shows a dash,
+which is drawn and never written; a cell that reads as an id or a code name
+(`WH-07`, `us-east-1`) is set in mono, unless it holds a link or a tag, whose
+text keeps the body font. A line that starts `Table: ` straight under the last
+row is the table's caption, drawn small and muted under it with the `Table: `
+hidden. A table wider
 than the pane scrolls sideways in its own box, with the first column held at
 the left and a soft shadow at the edge that has more to show; a table taller than
 70 % of the window scrolls down in its box under its head row. On a pane under

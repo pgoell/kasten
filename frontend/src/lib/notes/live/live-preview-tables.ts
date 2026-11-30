@@ -134,7 +134,8 @@ function alignCell(cell: HTMLElement, explicit: Align, numeric: boolean): void {
   if (numeric) cell.classList.add("cm-table-numeric");
 }
 
-const LINKS = new Set(["cm-link", INLINE.WikiLink?.class]);
+/** Whether a cell holds a link or a tag, whose text names something and is never code or a figure. */
+const named = (spans: Span[]): boolean => spans.some((span) => span.name);
 
 function markBodyCell(cell: HTMLElement, spans: Span[]): void {
   // An empty cell draws its dash from the stylesheet, so the dash is in
@@ -143,11 +144,10 @@ function markBodyCell(cell: HTMLElement, spans: Span[]): void {
   if (text === "") cell.classList.add("cm-table-empty");
   // A dash the writer typed reads as the muted dash of an empty cell.
   if (text !== null && isDashes(text)) cell.classList.add("cm-table-blank");
-  // A cell that is one code span, or one token that reads as a code name.
-  // A link's text names a note or a page, never code (#2111).
+  // A cell that is one code span, or one token that reads as a code name
+  // and holds no link (#2111) or tag (#2375).
   const wholeCode = spans.length === 1 && spans[0]?.class === INLINE.InlineCode?.class;
-  const linked = spans.some((span) => span.class?.split(" ").some((name) => LINKS.has(name)));
-  if (wholeCode || (text !== null && !linked && isCodeToken(text))) {
+  if (wholeCode || (text !== null && !named(spans) && isCodeToken(text))) {
     cell.classList.add("cm-table-code");
   }
 }
@@ -296,10 +296,16 @@ class TableGrid extends WidgetType {
     const body = table.createTBody();
 
     // A column is numeric when its body says so. The head is left out, as it
-    // is words in every column, and an explicit colon in the dashes wins.
+    // is words in every column, and an explicit colon in the dashes wins. A
+    // link or a tag says something that is no number, however it reads.
     const width = Math.max(0, ...this.rows.map((cells) => cells.length));
     const numeric = Array.from({ length: width }, (_, column) =>
-      isNumericColumn(this.rows.slice(1).map((cells) => textOf(cells[column] ?? []) ?? "")),
+      isNumericColumn(
+        this.rows.slice(1).map((cells) => {
+          const spans = cells[column] ?? [];
+          return named(spans) ? null : (textOf(spans) ?? "");
+        }),
+      ),
     );
 
     this.rows.forEach((cells, index) => {

@@ -11,7 +11,7 @@ import {
   vaultWith,
 } from "../../../harness/app.ts";
 import { expect, test } from "../../../harness/stack.ts";
-import { LINED, onDisk, pad, RAGGED, rowEnd, TYPED_C, typeInLast } from "../editor/table.ts";
+import { LINED, onDisk, pad, RAGGED, rowEnd, TYPED_C, typeInLast } from "../editor/tables/table.ts";
 
 const TYPED = "A line typed by the e2e test.";
 

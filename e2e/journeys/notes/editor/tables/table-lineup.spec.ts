@@ -1,6 +1,6 @@
-import { bodyOf, caretLine, noteText, phone, vaultWith } from "../../../harness/app.ts";
-import { expect, test } from "../../../harness/stack.ts";
-import { beside, layout, load, seed } from "../../panes/workspace/stored.ts";
+import { bodyOf, caretLine, noteText, phone, vaultWith } from "../../../../harness/app.ts";
+import { expect, test } from "../../../../harness/stack.ts";
+import { beside, layout, load, seed } from "../../../panes/workspace/stored.ts";
 import { LINED, onDisk, RAGGED, rowEnd, SAVE, stamped, TYPED_C, typeInLast } from "./table.ts";
 
 /** The trimmed cells of one row, split on the walls a backslash does not escape. */
