@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { hold, leader, phone, vaultWith } from "../../../harness/app.ts";
+import { hold, leader, phone, recordEvents, vaultWith } from "../../../harness/app.ts";
 import { expect, test } from "../../../harness/stack.ts";
 
 // The outgoing links panel opened before a listing arrives (#2035).
@@ -126,4 +126,40 @@ test.describe("on a phone", () => {
     await release();
     await listsTheLinks(page);
   });
+});
+
+test("a note made while the notes listing's first read is on its way shows in the file tree (#2155)", async ({
+  page,
+  stack,
+}) => {
+  // The vault answers the first listing before the note is made; only the page's sight of it waits.
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  let read = () => {};
+  const fetched = new Promise<void>((resolve) => (read = resolve));
+  await page.route(
+    NOTES,
+    async (route) => {
+      const response = await route.fetch();
+      read();
+      await gate;
+      await route.fulfill({ response });
+    },
+    { times: 1 },
+  );
+  const events = await recordEvents(page);
+  await vaultWith(stack.vault, { "Links.md": LINKS });
+  await page.goto("/?note=Links.md");
+  await fetched;
+  await focused(page);
+
+  await leader(page, "cf");
+  await page.getByRole("dialog", { name: "New note" }).getByRole("combobox").fill("Plans");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("tab", { name: "Plans", selected: true })).toBeVisible();
+  // The vault event for the new note lands on the same held read, so it heals nothing.
+  await expect.poll(events).toContain("Plans.md");
+  release();
+
+  await expect(page.getByRole("button", { name: "Plans", exact: true })).toBeVisible();
 });
