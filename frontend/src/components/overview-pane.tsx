@@ -287,14 +287,18 @@ function waterCard(reads: Reads, commands: EditorCommands): Card {
   const day = todayDayOf(reads);
   const ml = kind === undefined ? 0 : totalOf(kind, day);
   const goal = kind?.goal;
-  const bars = kind === undefined ? [] : fortnight(reads, (logged) => totalOf(kind, logged));
+  // As Food: a day with no water line, such as one of weight only, draws no bar (#2149).
+  const watered = reads.days.filter((logged) => logged.entries.some((e) => e.kind === "water"));
+  const bars =
+    kind === undefined ? [] : fortnight(reads, (logged) => totalOf(kind, logged), watered);
   const over =
     goal?.type === "ceiling" ? bars.filter(({ amount }) => overMax(amount, goal)).length : 0;
+  const loggedIn14 = fortnight(reads, () => 0).length > 0;
   return {
     key: "water",
     caption:
       bars.length === 0
-        ? "nothing logged in 14 days"
+        ? `${loggedIn14 ? "no water" : "nothing"} logged in 14 days`
         : fortnightCaption("water per day, 14 days", goal, over),
     name: "Water",
     target: "the log",
