@@ -1,34 +1,9 @@
 import type { Page } from "@playwright/test";
 import { holdStream, openApp, openNote, phone, unstamped } from "../../../harness/app.ts";
 import { expect, test } from "../../../harness/stack.ts";
-import { OUTSIDE, outside, sign, typed, welcome, welcomeFile } from "./conflicted.ts";
+import { OUTSIDE, outside, puts, shown, sign, typed, welcome, welcomeFile } from "./conflicted.ts";
 
 const FRONT = "The front door of the e2e fixture vault.";
-const isWelcome = (url: URL) => decodeURIComponent(url.pathname) === "/api/files/Welcome.md";
-
-/** The text of the editor on screen, or null before it draws. */
-const shown = (page: Page) =>
-  page.evaluate(() => {
-    type Tiled = { cmTile?: { root: { view: { state: { doc: { toString(): string } } } } } };
-    const drawn = [...document.querySelectorAll<HTMLElement>(".cm-content")].find(
-      (content) => content.offsetParent !== null,
-    );
-    return (drawn as Tiled | undefined)?.cmTile?.root.view.state.doc.toString() ?? null;
-  });
-
-/** Counts the PUTs of Welcome; `held` keeps each one back until the returned call lets them go. */
-async function puts(page: Page, held = false) {
-  let release = () => {};
-  const gate = held ? new Promise<void>((resolve) => (release = resolve)) : Promise.resolve();
-  const seen = { count: 0, release: () => release() };
-  await page.route(isWelcome, async (route) => {
-    if (route.request().method() !== "PUT") return route.fallback();
-    seen.count += 1;
-    await gate;
-    await route.fallback();
-  });
-  return seen;
-}
 
 /** The note on screen, rewritten on disk while no stream runs, ends on the disk's text once one opens; nothing is saved. */
 async function takesTheDisk(page: Page, vault: string, open: () => void) {
