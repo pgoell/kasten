@@ -106,3 +106,17 @@ test("#1083 a split the server refuses, such as of a move between own accounts, 
 
   await expect(page.getByText(why)).toBeVisible();
 });
+
+test("#2155 a split the server refuses still reads the booking again", async ({ page }) => {
+  const refuse = async () => ({ status: 422, json: { detail: "No split here" } });
+  const answers = drills({ "PUT /api/finance/transactions/9/splits": refuse });
+  const { finance, sentTo } = await openFinance(page, answers);
+  await openBooking(page);
+  await finance.getByRole("button", { name: "Split into parts" }).click();
+  const reads = sentTo("GET /api/finance/drill/bookings/9").length;
+
+  await finance.getByRole("button", { name: "Save the splits" }).click();
+
+  await expect(page.getByText("No split here")).toBeVisible();
+  await expect.poll(() => sentTo("GET /api/finance/drill/bookings/9").length).toBe(reads + 1);
+});

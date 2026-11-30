@@ -16,6 +16,7 @@ import {
   type Timer,
 } from "@/lib/app/push/timers";
 import { WaterSwitch } from "@/lib/app/push/water";
+import { readAfresh } from "@/lib/core/read-retry";
 
 /** The keys of the timers read and the push devices read, which the home view waits on. */
 export const TIMERS_KEY = ["timers"];
@@ -55,7 +56,7 @@ export function TimersRow() {
   const [duration, setDuration] = useState("");
   const [failed, setFailed] = useState<string | null>(null);
 
-  const changed = () => void queryClient.invalidateQueries({ queryKey: TIMERS_KEY });
+  const changed = () => void readAfresh(queryClient, TIMERS_KEY);
 
   const start = useMutation({
     mutationFn: (timer: Recent) => startTimer(timer.label, timer.seconds),

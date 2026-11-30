@@ -112,3 +112,44 @@ test("#1037 an assign that cannot happen says why", async ({ page }) => {
 
   await expect(finance.getByText(/only 100\s€ not reserved on DKB Personal Saving/)).toBeVisible();
 });
+
+/** Confirms Haftpflicht while the plans list's first answer, from before the confirm, waits (#2155). */
+async function confirmBeforeTheList(page: Page) {
+  let confirmed = false;
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  let reads = 0;
+  const { finance, sentTo } = await openPlans(page, {
+    "GET /api/finance/plans": async () => {
+      const json = confirmed ? [{ ...PROPOSAL, id: 3, reserves: false, share: null }] : [];
+      if (reads++ === 0) await gate;
+      return { json };
+    },
+    "GET /api/finance/plans/proposals": async () => ({ json: confirmed ? [] : [PROPOSAL] }),
+    "POST /api/finance/plans": async () => {
+      confirmed = true;
+      return { status: 201, json: { id: 3 } };
+    },
+  });
+  const confirm = finance.getByRole("button", { name: "Confirm Haftpflicht" });
+  await confirm.waitFor();
+
+  await (onPhone(page) ? confirm.tap() : page.keyboard.press("1"));
+  await expect.poll(() => sentTo("POST /api/finance/plans")).toHaveLength(1);
+  await expect(confirm).toHaveCount(0);
+  release();
+
+  await expect(finance.getByRole("button", { name: "Edit Haftpflicht" })).toBeVisible();
+}
+
+test("#2155 a plan confirmed by its key while the plans list's first read is on its way shows in that list", ({
+  page,
+}) => confirmBeforeTheList(page));
+
+test.describe("on a phone, before the list", () => {
+  test.use(phone);
+
+  test("#2155 a plan confirmed by tap while the plans list's first read is on its way shows in that list", ({
+    page,
+  }) => confirmBeforeTheList(page));
+});

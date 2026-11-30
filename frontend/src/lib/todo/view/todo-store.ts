@@ -15,6 +15,7 @@ import {
   toggleTodoTimer,
 } from "@/lib/core/api";
 import { client, reason } from "@/lib/core/api-client";
+import { readAfresh } from "@/lib/core/read-retry";
 import { beginPress, endPress, inTurn } from "@/lib/todo/todo-turns";
 import { absorb } from "@/lib/todo/use-todo-actions";
 
@@ -53,7 +54,7 @@ async function inStore(
     return rows;
   } finally {
     endPress(began, wrote);
-    void queryClient.invalidateQueries({ queryKey: ["todos"] });
+    void readAfresh(queryClient, ["todos"]);
   }
 }
 

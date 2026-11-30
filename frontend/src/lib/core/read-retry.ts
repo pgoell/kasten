@@ -1,3 +1,4 @@
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { fetchNote } from "@/lib/core/api";
 
 /** Waits between the tries of a request the backend dropped: about a minute in all. */
@@ -51,4 +52,18 @@ export async function readNotes(
     lost = true;
     throw error;
   }
+}
+
+/**
+ * Marks `queryKey` stale after a write and reads it again. A first read still in flight holds no
+ * data, so TanStack Query hands it back rather than cancel it, and it may have read the vault
+ * before the write: such a read is asked for once more after it answers (#2155).
+ */
+export async function readAfresh(client: QueryClient, queryKey: QueryKey): Promise<void> {
+  const first = client
+    .getQueryCache()
+    .findAll({ queryKey })
+    .some(({ state }) => state.data === undefined && state.fetchStatus === "fetching");
+  await client.invalidateQueries({ queryKey });
+  if (first) await client.invalidateQueries({ queryKey });
 }

@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type Dispatch, type SetStateAction, useCallback, useRef } from "react";
 import { fetchNote, type Note, saveNote } from "@/lib/core/api";
-import { BACKOFF, retryable } from "@/lib/core/read-retry";
+import { BACKOFF, readAfresh, retryable } from "@/lib/core/read-retry";
 import { noteBaseAside } from "@/lib/notes/note-base";
 import { answered } from "@/lib/review/review-queue";
 
@@ -34,7 +34,7 @@ export function useSittingWrites(
         // Only while `next` is still what the screen holds: a change made while
         // this was out has moved the note on already.
         setTexts((was) => (was?.get(note) === next ? answered(was, note, written.content) : was));
-        void queryClient.invalidateQueries({ queryKey: ["cards"] });
+        void readAfresh(queryClient, ["cards"]);
       };
 
       const fail = async (error: unknown) => {

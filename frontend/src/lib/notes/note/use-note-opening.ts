@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { createNote, fetchNote, NoteExists, type SearchHit } from "@/lib/core/api";
+import { readAfresh } from "@/lib/core/read-retry";
 import type { FileTarget, FollowWhere } from "@/lib/notes/editor/editor-follow";
 import { queryEmbedSource, TODO_ID } from "@/lib/notes/embeds/embed";
 import { encodePath } from "@/lib/notes/links/note-path";
@@ -137,12 +138,12 @@ export function makeNote(
   return createNote(path, body).then(
     (made) => {
       queryClient.setQueryData(["note", made.path], made.content);
-      queryClient.invalidateQueries({ queryKey: ["files"] });
+      readAfresh(queryClient, ["files"]);
       return made.path;
     },
     (error: unknown) => {
       if (reuse && error instanceof NoteExists) {
-        queryClient.invalidateQueries({ queryKey: ["files"] });
+        readAfresh(queryClient, ["files"]);
         return path;
       }
       return undefined;

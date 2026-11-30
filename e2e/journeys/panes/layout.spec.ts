@@ -438,3 +438,38 @@ test.describe("the status bar's height", () => {
     });
   });
 });
+
+test("a timer started while the timers' first read is on its way shows in the timers pane (#2155)", async ({
+  page,
+}) => {
+  // The e2e stack has no push key, so the timers answer here; the first read's answer, from
+  // before the start, is the one held.
+  const WASHER = { id: 1, label: "Washer", every: null, until: null };
+  const times = { due: "2099-01-01T10:00:00Z", created: "2026-11-30T09:00:00Z" };
+  let running: (typeof WASHER & typeof times)[] = [];
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  let reads = 0;
+  await page.route(/\/api\/push\/timers$/, async (route) => {
+    if (route.request().method() === "POST") {
+      running = [{ ...WASHER, ...times }];
+      return route.fulfill({ json: running[0] });
+    }
+    const json = running;
+    if (reads++ === 0) await gate;
+    return route.fulfill({ json });
+  });
+  // A note by its address, not the home view, whose own timers read would hold its editor.
+  await page.goto("/?note=Welcome.md");
+  await page.locator(".cm-content").first().click();
+  await page.keyboard.press("Escape");
+  await leader(page, "gT");
+  const timers = page.getByLabel("timers pane");
+  await timers.getByLabel("Timer name").fill("Washer");
+  await timers.getByLabel("Duration").fill("10m");
+  await timers.getByRole("button", { name: "Start" }).click();
+  await expect(timers.getByLabel("Timer name")).toHaveValue("");
+  release();
+
+  await expect(timers.getByRole("listitem").filter({ hasText: "Washer" })).toHaveCount(1);
+});

@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type Dispatch, type SetStateAction, useCallback, useMemo } from "react";
+import { readAfresh } from "@/lib/core/read-retry";
 import { mapPanes } from "@/lib/panes/layout/pane-contents";
 import type { Layout } from "@/lib/panes/layout/panes";
 import type { TreeCommands } from "@/lib/ui/keys/key-bindings";
@@ -49,7 +50,7 @@ export function useTrash({
         queryKey: ["note"],
         predicate: ({ queryKey }) => typeof queryKey[1] === "string" && held(queryKey[1]),
       });
-      void queryClient.invalidateQueries({ queryKey: ["files"] });
+      void readAfresh(queryClient, ["files"]);
     },
     [queryClient, setLayout],
   );
@@ -84,9 +85,9 @@ export function useTrash({
           setLayout((previous) =>
             mapPanes(previous, (shown) => (shown.image === path ? { id: shown.id } : shown)),
           );
-          void queryClient.invalidateQueries({ queryKey: ["images"] });
+          void readAfresh(queryClient, ["images"]);
           // A picture is an asset too, and a link to it is dead now.
-          void queryClient.invalidateQueries({ queryKey: ["assets"] });
+          void readAfresh(queryClient, ["assets"]);
         },
         // Gone between the listing and the key; the tree redraws from the next event.
         () => refuse(),
@@ -132,7 +133,7 @@ export function useTrash({
       return;
     }
 
-    void queryClient.invalidateQueries({ queryKey: ["files"] });
+    void readAfresh(queryClient, ["files"]);
     // A folder has no note to open, and its notes are already in the tree. A note is a `.md` file.
     if (path.endsWith(".md")) await openInPane(path);
   }, [queryClient, openInPane, refuse]);

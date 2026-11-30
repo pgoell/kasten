@@ -5,6 +5,7 @@ import { Forecast } from "@/components/finance/finance-forecast";
 import { assignKeys, GoalForm, GoalList } from "@/components/finance/finance-goals";
 import { PlanForm, scheduleName } from "@/components/finance/finance-plan-form";
 import type { TabKeys } from "@/components/finance/finance-sort-bar";
+import { readAfresh } from "@/lib/core/read-retry";
 import { type Category, fetchCategories } from "@/lib/panes/finance/finance-api";
 import { type Account, fetchAccounts, fetchBudget } from "@/lib/panes/finance/finance-budget-api";
 import {
@@ -312,7 +313,7 @@ export function FinancePlans({ month, today, keys, onNotice, refocus }: TabProps
     onNotice(undefined);
     setEditing(undefined);
     refocus();
-    await queries.invalidateQueries({ queryKey: ["finance"] });
+    await readAfresh(queries, ["finance"]);
   }
 
   const goal = goalRows[at];

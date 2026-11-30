@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { type AnkiImport, importAnki, importAnkiLink } from "@/lib/anki-import";
+import { readAfresh } from "@/lib/core/read-retry";
 import { whenKeysUp } from "@/lib/ui/input/last-input";
 
 /** The line under the import row, one for a file and a link alike. */
@@ -33,8 +34,8 @@ export function ReviewImport() {
     return started.then(
       (done) => {
         setImported(summaryOf(done));
-        void queryClient.invalidateQueries({ queryKey: ["cards"] });
-        void queryClient.invalidateQueries({ queryKey: ["files"] });
+        void readAfresh(queryClient, ["cards"]);
+        void readAfresh(queryClient, ["files"]);
         return true;
       },
       (error: unknown) => {

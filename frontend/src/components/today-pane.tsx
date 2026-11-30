@@ -5,6 +5,7 @@ import { TodoStateBox } from "@/components/todo/todo-state-box";
 import { PUSH_KEY, TIMERS_KEY, TimersRow } from "@/lib/app/push/timers-row";
 import { cycleStoreTodo, fetchTodos, type PlanBlock, type TodoHit } from "@/lib/core/api";
 import { readClock } from "@/lib/core/clock";
+import { readAfresh } from "@/lib/core/read-retry";
 import { noteName } from "@/lib/notes/links/note-path";
 import { useReviewLimits } from "@/lib/review/use-review-limits";
 import { useReviewWaiting } from "@/lib/review/use-review-waiting";
@@ -241,8 +242,8 @@ function PlanNow({
     mutationFn: (id: string) => cycleStoreTodo(id),
     onSuccess: (rows) => absorb(queryClient, rows),
     onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: ["todos"] });
-      void queryClient.invalidateQueries({ queryKey: ["files"] });
+      void readAfresh(queryClient, ["todos"]);
+      void readAfresh(queryClient, ["files"]);
     },
   });
   if (now === undefined && next === undefined) return null;

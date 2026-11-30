@@ -16,6 +16,7 @@ import {
   testWords,
   unsubscribeHere,
 } from "@/lib/app/push/push";
+import { readAfresh } from "@/lib/core/read-retry";
 import { PageNav } from "./-pages";
 
 export const Route = createFileRoute("/settings")({
@@ -44,7 +45,7 @@ function Settings() {
   const endpoint = useQuery({ queryKey: ["push", "endpoint"], queryFn: currentEndpoint });
   const [failed, setFailed] = useState<string | null>(null);
 
-  const changed = () => void queryClient.invalidateQueries({ queryKey: ["push"] });
+  const changed = () => void readAfresh(queryClient, ["push"]);
 
   const subscribe = useMutation({
     mutationFn: subscribeHere,

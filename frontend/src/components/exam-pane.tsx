@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ExamQuestion, ExamScore } from "@/components/exam-sheet";
 import { createNote, fetchNote } from "@/lib/core/api";
 import { readClock } from "@/lib/core/clock";
+import { readAfresh } from "@/lib/core/read-retry";
 import {
   type Answers,
   type Exam,
@@ -118,7 +119,7 @@ export function ExamPane({ note, commands, onOpen, focusSignal }: ExamPaneProps)
           resultNote(open, note, grade, `${clock.date} ${clock.time}`),
         );
         setWrote(made.path);
-        void queryClient.invalidateQueries({ queryKey: ["files"] });
+        void readAfresh(queryClient, ["files"]);
       } catch (error) {
         // The sitting is not lost with the write: the score screen still draws
         // from state, and the bar says the note is the part that failed.

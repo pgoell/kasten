@@ -21,6 +21,7 @@ import {
   type TodoRow,
 } from "@/lib/core/api";
 import { readClock } from "@/lib/core/clock";
+import { readAfresh } from "@/lib/core/read-retry";
 import { encodePath } from "@/lib/notes/links/note-path";
 import { namesAFile } from "@/lib/notes/links/wikilink";
 import { newId } from "@/lib/todo/todo";
@@ -87,7 +88,7 @@ export function queryEmbedSource(
 ): EmbedSource {
   // A store write sends no vault event, so the listing is asked again once it settles.
   const relist = (write: Promise<unknown>) => {
-    const again = () => client.invalidateQueries({ queryKey: ["todos"] });
+    const again = () => readAfresh(client, ["todos"]);
     void write.then(again, again);
   };
   return {

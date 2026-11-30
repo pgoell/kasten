@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type RefObject, useState } from "react";
 import { Meter, statusWords } from "@/components/finance/finance-meter";
 import type { TabKeys } from "@/components/finance/finance-sort-bar";
+import { readAfresh } from "@/lib/core/read-retry";
 import {
   type BudgetCategory,
   fetchBudget,
@@ -244,7 +245,7 @@ export function FinanceBudget({
     onNotice(undefined);
     setEditing(undefined);
     refocus();
-    await queries.invalidateQueries({ queryKey: ["finance"] });
+    await readAfresh(queries, ["finance"]);
   }
 
   keys.current = (key) => {

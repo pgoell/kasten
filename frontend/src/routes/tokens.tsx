@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useId, useState } from "react";
+import { readAfresh } from "@/lib/core/read-retry";
 import {
   createToken,
   fetchTokenActions,
@@ -49,10 +50,7 @@ function Tokens() {
       setMinted(made);
       setName("");
       setFailed(null);
-      // A first read still in flight began before the mint, and an invalidate alone would reuse it (#2153).
-      void queryClient
-        .cancelQueries({ queryKey: ["tokens"], exact: true })
-        .then(() => queryClient.invalidateQueries({ queryKey: ["tokens"] }));
+      void readAfresh(queryClient, ["tokens"]);
     },
     onError: (error: unknown) => {
       setFailed(error instanceof Error ? error.message : "could not mint that token");

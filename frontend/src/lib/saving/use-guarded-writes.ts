@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { type BookBeside, ChangedOnDisk, type Mention, saveNote, updateNote } from "@/lib/core/api";
+import { readAfresh } from "@/lib/core/read-retry";
 import { bookType } from "@/lib/notes/links/note-path";
 import { noteBase } from "@/lib/notes/note-base";
 import { readField, setField } from "@/lib/notes/text/note-frontmatter";
@@ -201,7 +202,7 @@ export function useGuardedWrites({
           return null;
         }
 
-        void queryClient.invalidateQueries({ queryKey: ["note", note] });
+        void readAfresh(queryClient, ["note", note]);
         return id;
       }),
     [queryClient, write, setNotice],
@@ -249,8 +250,8 @@ export function useGuardedWrites({
 
         queryClient.setQueryData(["note", note], written.content);
         // The row leaves the unlinked group and the line joins the links.
-        void queryClient.invalidateQueries({ queryKey: ["mentions"] });
-        void queryClient.invalidateQueries({ queryKey: ["search"] });
+        void readAfresh(queryClient, ["mentions"]);
+        void readAfresh(queryClient, ["search"]);
         return null;
       }),
     [queryClient, write, focusedNote],
@@ -272,13 +273,13 @@ export function useGuardedWrites({
           written = await saveNote(note, text, false, noteBase(against), from);
         } catch (error) {
           if (!(error instanceof ChangedOnDisk)) return "The change was not restored";
-          void queryClient.invalidateQueries({ queryKey: ["note", note] });
+          void readAfresh(queryClient, ["note", note]);
           return "The note changed since this diff was drawn";
         }
 
         queryClient.setQueryData(["note", note], written.content);
         // The restore is a jj change of its own, to go at the top of the list.
-        void queryClient.invalidateQueries({ queryKey: ["note", note, "history"] });
+        void readAfresh(queryClient, ["note", note, "history"]);
         return null;
       }),
     [queryClient, write, focusedNote],

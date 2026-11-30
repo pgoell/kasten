@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createNote } from "@/lib/core/api";
+import { readAfresh } from "@/lib/core/read-retry";
 import {
   describeFolderPath,
   describeNotePath,
@@ -215,7 +216,7 @@ export function NotePrompt({ mode, paths, startPath, openNote, onOpen, onClose }
     function landed(path: string) {
       // Only where the editor takes focus itself, so a tree rename keeps it in the tree.
       opening.current = noteAfterPrompt(mode, startPath, path, openNote) !== undefined;
-      queryClient.invalidateQueries({ queryKey: ["files"] });
+      readAfresh(queryClient, ["files"]);
       onOpen(path);
     }
 

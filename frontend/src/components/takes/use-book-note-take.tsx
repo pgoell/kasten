@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useRef } from "react";
 import { useTakeToast } from "@/components/takes/use-take-toast";
+import { readAfresh } from "@/lib/core/read-retry";
 import { noteName } from "@/lib/notes/links/note-path";
 import { withoutHighlight } from "@/lib/panes/book/highlight-undo";
 import { collapse, type Passage } from "@/lib/takes/highlight";
@@ -41,7 +42,7 @@ export function useBookNoteTake({
     refused,
     without: withoutHighlight,
     // The mark and the note column follow the Undo at once, not on the next read.
-    onUnmarked: () => void queryClient.invalidateQueries({ queryKey: ["note", note] }),
+    onUnmarked: () => void readAfresh(queryClient, ["note", note]),
   });
   // Per hook, so each take's Undo answers to its own mark.
   const marks = useRef(0);

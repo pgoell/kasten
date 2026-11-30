@@ -1,6 +1,7 @@
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { type Dispatch, type RefObject, type SetStateAction, useCallback, useState } from "react";
 import { createNote, NoteExists, updateNote } from "@/lib/core/api";
+import { readAfresh } from "@/lib/core/read-retry";
 import {
   dayNote,
   type LineAt,
@@ -124,8 +125,8 @@ export function useLogActions({
         return false;
       }
 
-      void queryClient.invalidateQueries({ queryKey: ["log"] });
-      void queryClient.invalidateQueries({ queryKey: ["files"] });
+      void readAfresh(queryClient, ["log"]);
+      void readAfresh(queryClient, ["files"]);
       return true;
     },
     [data, write, focusedNote, setNotice, queryClient],
