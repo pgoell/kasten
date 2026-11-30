@@ -59,7 +59,7 @@ export interface PaneExtras {
   >;
   writes: Pick<
     GuardedWrites,
-    "mark" | "moved" | "flush" | "keepPosition" | "takeHighlight" | "restoreOf"
+    "mark" | "moved" | "flush" | "keepPosition" | "leavePosition" | "takeHighlight" | "restoreOf"
   >;
   todos: Pick<
     TodoActions,
@@ -357,7 +357,11 @@ const BODIES: { [K in KindField]: Body<K> } = {
       // way the reader's callbacks are: the pane holds no path of
       // its own, so a folder move that rewrites `video` moves
       // this with it.
-      onWatched={(id, seconds) => extras.writes.keepPosition(video, id, seconds)}
+      onWatched={(id, seconds, leaving) =>
+        leaving
+          ? extras.writes.leavePosition(video, id, seconds)
+          : extras.writes.keepPosition(video, id, seconds)
+      }
     />
   ),
   person: (person, { shared, extras, signal }) => (

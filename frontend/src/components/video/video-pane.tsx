@@ -34,7 +34,7 @@ interface VideoPaneProps {
    * Called with where the player stopped. The pane cannot write it, since the note is another buffer.
    * The route writes it where an open note can take it.
    */
-  onWatched: (id: string, seconds: number) => void;
+  onWatched: (id: string, seconds: number, leaving?: boolean) => void;
   /** Whether the recent notes list of the take toast includes archived notes. */
   archive: boolean;
   /** Write a take from the transcript into this note (the route's guarded `takeHighlight`). Answers the anchor id, or null. */
@@ -117,16 +117,25 @@ export function VideoPane({
    * The frame's URL, held rather than recomputed: the position is written back into the note, so a
    * derived URL would remount the frame on each write.
    */
-  const opened = useRef<{ id: string; url: string }>(null);
+  const opened = useRef<{ id: string; url: string; start: number | undefined }>(null);
   /** A second asked for by a switch to this video, which its next open takes in place of the remembered one. */
   const askedStart = useRef<{ id: string; seconds: number }>(null);
   function frameSource(): string | null {
-    if (id === undefined) return null;
-    if (text !== undefined && opened.current?.id !== id) {
+    if (id === undefined || text === undefined) return opened.current?.url ?? null;
+    const kept = watchedAt(text, id);
+    // A player not run or moved since it opened takes a second written after the note was read:
+    // the keepalive of the page before a reload lands after this page's read (#2202).
+    const was = opened.current;
+    const follows = was?.id === id && was.start === at && !running && kept !== was.start;
+    if (was?.id !== id || follows) {
       const asked = askedStart.current;
-      const start = asked?.id === id ? asked.seconds : watchedAt(text, id);
+      const start = asked?.id === id ? asked.seconds : kept;
       askedStart.current = null;
-      opened.current = { id, url: playerUrl(id, start) };
+      opened.current = {
+        id,
+        url: playerUrl(id, start),
+        start: asked?.id === id ? undefined : start,
+      };
     }
     return opened.current?.url ?? null;
   }

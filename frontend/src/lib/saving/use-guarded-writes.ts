@@ -47,7 +47,12 @@ function localTime(moment: Date): string {
   return `${local}${offset < 0 ? "-" : "+"}${pad(offset / 60)}:${pad(offset % 60)}`;
 }
 
-type FocusedWriting = { path: string | undefined; isWriting: (note: string) => boolean };
+type FocusedWriting = {
+  path: string | undefined;
+  isWriting: (note: string) => boolean;
+  /** Whether the focused note holds typed text not yet sent. */
+  unsaved?: boolean;
+};
 
 function restoreRefusal(note: string, focused: FocusedWriting): string | undefined {
   if (heldText(note) !== undefined) return "That note holds text not yet saved";
@@ -163,6 +168,32 @@ export function useGuardedWrites({
       });
     },
     [writePosition, focusedNote],
+  );
+
+  /**
+   * Keeps a playing video's position as the page goes: one keepalive PUT on the text this page last read,
+   * so a note changed since is refused rather than overwritten. Unsaved typed text wins (#2202).
+   */
+  const leavePosition = useCallback(
+    (note: string, id: string, seconds: number) => {
+      const focused = focusedNote.current;
+      if (note === "" || focused.isWriting(note) || (focused.path === note && focused.unsaved))
+        return;
+      const text = queryClient.getQueryData<string>(["note", note]);
+      if (text === undefined) return;
+      const next = setWatched(text, id, seconds);
+      if (next === text) return;
+      void saveNote(note, next, true, noteBase(text)).then(
+        (written) => {
+          // The page stayed: as `keepPosition` on landing, so no older mark puts its second back.
+          queryClient.setQueryData(["note", note], written.content);
+          setMark((held) => (held?.note === note ? undefined : held));
+        },
+        // Refused over a newer text, or gone with the page: nobody is left to tell.
+        () => undefined,
+      );
+    },
+    [queryClient, focusedNote],
   );
 
   /**
@@ -296,6 +327,7 @@ export function useGuardedWrites({
     moved,
     flush,
     keepPosition,
+    leavePosition,
     takeHighlight,
     linkMentionOf,
     restoreOf,

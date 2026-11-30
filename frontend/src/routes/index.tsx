@@ -176,9 +176,10 @@ function Home() {
   // note would close the stream and open another.
   // `isWriting` rides along for the bookmark write, which reads it at the
   // moment its `PUT` answers rather than at the moment it started.
-  const focusedNote = useRef({ path: pane.path, reconcile, isWriting, isConflicted });
+  const unsaved = status === "unsaved";
+  const focusedNote = useRef({ path: pane.path, reconcile, isWriting, isConflicted, unsaved });
   useEffect(() => {
-    focusedNote.current = { path: pane.path, reconcile, isWriting, isConflicted };
+    focusedNote.current = { path: pane.path, reconcile, isWriting, isConflicted, unsaved };
   });
   // A phone: the one place the toolbar is drawn, and the rail is not.
   const phone = narrow && coarse;
