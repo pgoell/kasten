@@ -290,6 +290,9 @@ function Tile({ label, figure, words }: { label: string; figure: string; words: 
   );
 }
 
+/** The backend reads a water line whatever the config names, and the Water column always shows. */
+const WATER: LogKind = { mark: "💧", name: "water", unit: "ml", builtin: "water" };
+
 interface Week {
   monday: string;
   inRange: number;
@@ -328,8 +331,7 @@ function weekLabel(monday: string): string {
 
 /**
  * A row per week, with the averages of its days, `—` where a week has none to average. Kcal
- * and protein average the food days only, so a day of drinks does not pull them down to 0.
- * Water and the day count take every logged day.
+ * and protein average the food days only and water the water days (#2382); the day count takes every logged day.
  */
 function WeekTable({
   weeks,
@@ -364,7 +366,10 @@ function WeekTable({
                 : days.reduce((sum, day) => sum + value(day), 0) / days.length;
             const kcal = mean(fed, (day) => foodTotal(day, "kcal"));
             const protein = mean(fed, (day) => foodTotal(day, "protein"));
-            const water = mean(week.logged, (day) => day.totals.water.ml);
+            const water = mean(
+              week.logged.filter((day) => hasLineOf(WATER, day)),
+              (day) => day.totals.water.ml,
+            );
             return (
               <tr key={week.monday}>
                 <th scope="row">{weekLabel(week.monday)}</th>

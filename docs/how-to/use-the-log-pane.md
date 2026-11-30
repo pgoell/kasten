@@ -126,5 +126,6 @@ when its note has a `## Log`.
   food lines that carry no protein, carbs or fat, `macros: no macros logged`.
 * A table by week, newest first: average kcal and protein over the week's days
   with a food line (`—` for a week with none), average water over the week's
-  logged days, a column for each `last` kind with its mean weigh-in over
-  the week, and the days logged, as `5 of 7`.
+  days with a water line (`—` for a week with none), a column for each `last`
+  kind with its mean weigh-in over the week's days with one, and the days
+  logged, as `5 of 7`.
