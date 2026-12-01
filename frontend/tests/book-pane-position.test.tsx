@@ -3,7 +3,7 @@ import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { useLayoutEffect } from "react";
 import { BookPane } from "@/components/books/book-pane";
 import type { Place } from "@/lib/panes/book/foliate-view";
-import { BOOK, draw, NOTE, progress } from "./book-pane-fixture";
+import { BOOK, CFI, draw, NOTE, noteWith, progress } from "./book-pane-fixture";
 import { defineFoliateFake, FakeView, lastView, resetFoliateFake } from "./foliate-fake";
 import { stubCommands } from "./stub-commands";
 
@@ -268,5 +268,88 @@ describe("where the reader got to", () => {
       [],
       ["second"],
     ]);
+  });
+});
+
+describe("coming back to the page", () => {
+  beforeEach(() => {
+    resetFoliateFake();
+    fetchBook.mockResolvedValue({ path: BOOK, blob: new Blob(["a book"]) });
+    fetchNote.mockResolvedValue(noteWith(CFI));
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.resetAllMocks();
+    vi.restoreAllMocks();
+  });
+
+  /** The page hidden and shown again, the note answering `reading` on the way back. */
+  async function backWith(reading: string) {
+    fetchNote.mockResolvedValue(noteWith(reading));
+    const state = vi.spyOn(document, "visibilityState", "get");
+    state.mockReturnValue("hidden");
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    state.mockReturnValue("visible");
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+  }
+
+  async function opened() {
+    const pane = draw();
+    await waitFor(() => expect(lastView().started).toBe(true));
+    await waitFor(() => expect(pane.container.querySelector("[data-ready]")).not.toBeNull());
+    return pane;
+  }
+
+  it("goes to a place another device wrote in the meantime", async () => {
+    await opened();
+
+    await backWith("epubcfi(/6/20!/4/2/1:0)");
+
+    await waitFor(() => expect(lastView().gone).toEqual(["epubcfi(/6/20!/4/2/1:0)"]));
+  });
+
+  it("reports where it landed, so an older place still waiting is not written", async () => {
+    FakeView.cfis = ["first", "older, unwritten", "where foliate landed"];
+    const pane = await opened();
+    act(() => lastView().emitRelocate({ reason: "page" }));
+    act(() => lastView().emitRelocate({ reason: "page" }));
+    const view = lastView();
+    view.goTo = async (target: string) => {
+      view.gone.push(target);
+      view.emitRelocate({ reason: "navigation" });
+    };
+
+    await backWith("epubcfi(/6/20!/4/2/1:0)");
+
+    await waitFor(() => expect(lastView().gone).toHaveLength(1));
+    expect(pane.onMoved).toHaveBeenLastCalledWith(
+      expect.objectContaining({ cfi: "where foliate landed" }),
+    );
+  });
+
+  it("stays put when the note still holds the place it opened at", async () => {
+    await opened();
+
+    await backWith(CFI);
+
+    await act(async () => {});
+    expect(lastView().gone).toEqual([]);
+  });
+
+  it("stays put when the note holds a place this pane reported", async () => {
+    FakeView.cfis = ["first", "mine"];
+    await opened();
+    act(() => lastView().emitRelocate({ reason: "page" }));
+    act(() => lastView().emitRelocate({ reason: "page" }));
+
+    await backWith("mine");
+
+    await act(async () => {});
+    expect(lastView().gone).toEqual([]);
   });
 });

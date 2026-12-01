@@ -29,8 +29,9 @@ what a bookmark is worth; nothing on disk or in Postgres knows where you were.
 The client writes it, the way it writes `resource` on a clipped page, and it is
 yours from that moment.
 
-The write waits a minute after the last page turn, and it is skipped while the
-note is in the pane you are typing into. That buys three costs worth knowing.
+The write goes out a minute after the first page turn since the last one, and
+again when the page is hidden; it is skipped while the note is in the pane you
+are typing into. These are the costs worth knowing.
 
 **Turning pages eventually writes the note.** A `PUT` stamps `modified` and
 records a jj change, so the history says you edited a note when you only read
@@ -38,11 +39,27 @@ one. One change per minute of reading rather than one per page, which is the
 whole reason for the wait. Writing the field without the stamp means a new
 endpoint, and it is the fix if the noise ever annoys.
 
-**Closing the browser tab loses up to a minute of position.** The write waits
-for quiet and the tab does not. `beforeunload` cannot wait for a `PUT`, and
-`sendBeacon` cannot read a note and then write it, so the honest answer is the
-minute. Closing the reader with `q` writes at once, which covers every way of
-putting a book down except closing the window on it.
+The minute is a deadline, not a quiet period. A book in kasten scrolls, and a
+scrolled book reports a move every few seconds while you read, so a wait that
+started again on every move would never end: the place was written only when
+you stopped for a whole minute, and a phone put away mid-chapter reopened at
+the last pause, often pages back.
+
+**A page killed in the background loses what it could not send.** A phone
+gives a hidden page no `pagehide` and freezes it soon after, so the write goes
+out on `visibilitychange` to hidden, as one keepalive `PUT` over the note text
+the reader last wrote, naming that text as its base. A read and then a write
+would not finish before the freeze. Before the first write of a sitting there
+is no such text, so the hide reads and writes as usual and may lose the race;
+a base the vault has moved past is refused rather than written over.
+
+**A reader left open on another device is a minute behind.** Coming back to
+the page, the reader reads the note again, and a `reading:` it neither opened
+at nor wrote is a place another device wrote, so it goes there. A page turned
+while that read was out wins, since that is where you chose to be. The jump
+counts as a turn, so the place it lands on is written back a minute later: one
+more jj change, bought so that a place this device had not yet written cannot
+go out afterwards and undo the newer one.
 
 **A save from an editor that loaded the note before the bookmark landed drops
 the bookmark.** Every field in the block comes from the text the client sends,

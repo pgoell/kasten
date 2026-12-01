@@ -99,6 +99,6 @@ it starts at the top.
 
 A book also has its `reading:` place, the one the reader opens at, which RSVP
 leaves alone except by `r` and `R`. `r` moves the book to the word on screen and
-writes the note's `reading:` at once, rather than a minute later as a page turn
-does. `R` reads `reading:` off the note as the vault holds it and moves the
+writes the note's `reading:` at once, rather than up to a minute later as a page
+turn does. `R` reads `reading:` off the note as the vault holds it and moves the
 reader there, which then becomes the RSVP place.
