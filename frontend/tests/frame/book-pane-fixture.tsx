@@ -201,7 +201,7 @@ export async function drawBook(
   // The pane asks the vault what is beside the note and is answered with the
   // file's own path, so a mock hands back both halves.
   vi.mocked(fetchBook).mockResolvedValue({
-    path: NOTE.replace(/\.md$/, ".epub"),
+    path: NOTE.replace(/\.md$/, book.includes(".pdf") ? ".pdf" : ".epub"),
     blob: await (await fetch(book)).blob(),
   });
   vi.mocked(fetchNote).mockResolvedValue(note);

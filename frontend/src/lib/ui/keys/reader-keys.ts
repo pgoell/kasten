@@ -5,6 +5,7 @@ export const READER: readonly { key: string; label: string }[] = [
   { key: "h", label: "Turn back to the page before" },
   { key: "t", label: "Show the contents" },
   { key: "y", label: "Take the selection" },
+  { key: "+ / - / 0", label: "In a PDF or book: zoom in, out or back to 100%" },
   { key: "w", label: "Download what this pane holds as a file" },
   { key: "q", label: "Close the book" },
   { key: "Space", label: "Show the leader keys" },

@@ -43,8 +43,14 @@ describe("the book's type in its own page", () => {
 
     // Soft, so every line of the type is checked in the one run.
     expect.soft(css).toContain(`body:not(#\\#) { font-family: ${SERIF} !important;`);
-    expect.soft(css).toContain("font-size: 19px !important;");
+    expect.soft(css).toContain("font-size: calc(19px * 1) !important;");
     expect.soft(css).toContain("line-height: 1.6 !important;");
+  });
+
+  it("scales the reading size by the book's zoom", () => {
+    tokens("#1c1c1b", "#f6f6f4", "rgba(249,157,27,.22)");
+
+    expect(pageStyles(1.5)).toContain("font-size: calc(19px * 1.5) !important;");
   });
 
   it("sets code, pre, kbd and samp in the app's mono and leaves the rest in the serif", () => {

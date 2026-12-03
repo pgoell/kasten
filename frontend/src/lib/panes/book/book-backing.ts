@@ -252,7 +252,7 @@ export function fitCover(doc: Document, renderer: HTMLElement): ResizeObserver |
  * The app's colours, `!important` with an id's weight so a book's stylesheet cannot put black on the dark page (#467, #470, #471, #475).
  * `<mark>` keeps its own colours; the image and svg rules carry a second `:not(#\#)` to outweigh the link rule.
  */
-export function pageStyles(): string {
+export function pageStyles(zoom = 1): string {
   const style = getComputedStyle(document.documentElement);
   const read = (name: string) => style.getPropertyValue(name).trim();
   const fg = read("--k-ink");
@@ -267,7 +267,7 @@ export function pageStyles(): string {
     `body:not(#\\#) :is(img, picture, svg:not(:has(image)), object):not(#\\#) { color: #000 !important; }`,
     `body:not(#\\#) :is(img[${BACKING}], picture:has(> img[${BACKING}]), svg:not(:has(image)), object):not(#\\#) { background-color: #fff !important; }`,
     `body:not(#\\#) :is(svg, svg *):not(#\\#) { color: #000 !important; }`,
-    `body:not(#\\#) { font-family: ${serif} !important; font-size: ${read("--k-text-read")} !important; line-height: ${leading} !important; }`,
+    `body:not(#\\#) { font-family: ${serif} !important; font-size: calc(${read("--k-text-read")} * ${zoom}) !important; line-height: ${leading} !important; }`,
     // Descendants of code too, so a span coloured inside a block of code keeps the mono it inherits.
     `body:not(#\\#) :not(code, pre, kbd, samp, code *, pre *, kbd *, samp *):not(#\\#) { font-family: ${serif} !important; }`,
     `body:not(#\\#) :is(code, pre, kbd, samp):not(#\\#) { font-family: ${mono} !important; }`,

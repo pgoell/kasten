@@ -18,8 +18,10 @@ export function useBookKeys(o: {
   scroll: BookTurns["scroll"];
   take: BookTake["take"];
   openContents: () => void;
+  /** Steps the zoom for `+`, `=`, `-` or `0`, answering whether the key was one of them. */
+  zoomKey: (key: string) => boolean;
 }): (event: KeyboardEvent) => void {
-  const { wrapper, viewRef, commands, contentsOpen, turn, scroll, take, openContents } = o;
+  const { wrapper, viewRef, commands, contentsOpen, turn, scroll, take, openContents, zoomKey } = o;
   // Read through a ref: naming these in the view effect's dependencies would rebuild the view on every vault write.
   // A layout effect, so a key pressed before the passive effects still runs the new command.
   const commandsRef = useRef(commands);
@@ -42,12 +44,7 @@ export function useBookKeys(o: {
         return;
       }
 
-      // `?` is shift and `/`, so it is read before the modifier check.
-      if (isHelpKey(event)) {
-        event.preventDefault();
-        commandsRef.current.showHelp();
-        return;
-      }
+      if (shiftedKey(event, commandsRef.current, zoomKey)) return;
 
       if (anyModifier(event)) return;
 
@@ -69,10 +66,10 @@ export function useBookKeys(o: {
         openContents,
       };
       if (bareKey(event.key, keys)) event.preventDefault();
-      // `take` and `openContents` are the only non-refs here. Each is a no-dependency
+      // `take`, `openContents` and `zoomKey` are the only non-refs here. Each is a no-dependency
       // `useCallback`, so this handler's identity stays fixed for the life of the pane.
     },
-    [contentsOpen, take, openContents, turn, scroll, viewRef, wrapper],
+    [contentsOpen, take, openContents, turn, scroll, viewRef, wrapper, zoomKey],
   );
 
   // Its own effect, so it survives a book that never opened: the error panel answers `q` too.
@@ -85,9 +82,20 @@ export function useBookKeys(o: {
   return onKeyDown;
 }
 
-/** Whether `event` is `?` with no modifier but the shift that types it. */
-function isHelpKey(event: KeyboardEvent): boolean {
-  return event.key === "?" && !event.ctrlKey && !event.altKey && !event.metaKey;
+/**
+ * `?` and the zoom keys, read before the modifier check since shift types `?` and `+`. Answers
+ * whether `event` was one. ctrl or cmd with the zoom keys is the browser's zoom of the app.
+ */
+function shiftedKey(
+  event: KeyboardEvent,
+  commands: EditorCommands,
+  zoomKey: (key: string) => boolean,
+): boolean {
+  if (event.ctrlKey || event.altKey || event.metaKey) return false;
+  if (event.key === "?") commands.showHelp();
+  else if (!zoomKey(event.key)) return false;
+  event.preventDefault();
+  return true;
 }
 
 function anyModifier(event: KeyboardEvent): boolean {

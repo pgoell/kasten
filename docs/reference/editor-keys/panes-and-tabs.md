@@ -304,11 +304,14 @@ beside it.
 | --- | --- |
 | `+` or `=` | Zoom in one step |
 | `-` | Zoom out one step |
+| `0` | Zoom back to 100 percent |
 | `y` | Take the selected passage into today's dump, when one is held |
 | `Space` | Open the which-key panel, as in every pane |
 
 The zoom steps are 50, 75, 100, 125, 150, 200 and 300 percent. A button greys
-out at the end it cannot pass.
+out at the end it cannot pass, and a click on the percent puts it back to 100.
+The zoom is kept per pdf in this browser, under the `kasten.zoom.1` key, so the
+pdf opens again at the zoom it was left at, a pinched one included.
 
 On a touch screen, two fingers pinch the page larger or smaller around the point
 between them, so the browser never zooms the whole app over the page. One finger
