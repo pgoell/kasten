@@ -104,7 +104,7 @@ test("the book's header and footer read where the reader is, and The book's note
       monoFirst: getComputedStyle(title).fontFamily.split(",")[0],
     };
   });
-  const [, percent] = read.header?.match(/^BOOKContentsTwo(\d+)%The book's note$/) ?? [];
+  const [, percent] = read.header?.match(/^BOOKContentsTwo(\d+)%−100%\+The book's note$/) ?? [];
   expect(percent, `header read ${read.header}`).toBeDefined();
   expect(read.footer).toBe(`Two${percent}% of the book`);
   // The title wears the theme's mono face, not the sans of the BOOK badge beside it.
