@@ -5,9 +5,9 @@ export const PAGE_ZOOMS = [50, 75, 100, 125, 150, 200, 300];
 /** The steps of a flowing book's text size in percent, 100 being the app's reading size. */
 export const TEXT_ZOOMS = [70, 80, 90, 100, 110, 125, 150, 175, 200];
 
-/** The steps for the file a reader holds: a pdf's are the page's, an epub's its text's. */
-export function zoomsFor(path: string | undefined): readonly number[] {
-  return path?.endsWith(".pdf") ? PAGE_ZOOMS : TEXT_ZOOMS;
+/** The steps for a book: a pdf's or pre-paginated epub's are the page's, a flowing epub's its text's. */
+export function zoomsFor(fixed: boolean): readonly number[] {
+  return fixed ? PAGE_ZOOMS : TEXT_ZOOMS;
 }
 
 /** The browser key, versioned. Shape: {"<vault path>": 150}; a file at 100 has no entry. */

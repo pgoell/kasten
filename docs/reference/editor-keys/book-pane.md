@@ -275,12 +275,12 @@ percent, and a click on the percent puts it back to 100. The `+`, `=`, `-` and
 `0` keys move the same zoom. With ctrl or cmd held those keys stay the
 browser's, which zooms the whole app.
 
-In an epub the zoom is the size of the text, in steps of 70, 80, 90, 100, 110,
+In a flowing epub the zoom is the size of the text, in steps of 70, 80, 90, 100, 110,
 125, 150, 175 and 200 percent of the app's reading size. The text keeps its
 measure and flows again at the new size, and the paragraph on screen stays on
 screen. A zoom is no page turn, so it writes no `reading:` place.
 
-In a pdf the zoom is the page against the pane, in the pdf pane's steps of 50,
+In a pdf or a pre-paginated epub, such as a comic, the zoom is the page against the pane, in the pdf pane's steps of 50,
 75, 100, 125, 150, 200 and 300 percent, 100 being the whole page fitted to the
 pane. Past 100 the page is larger than the pane and scrolls both ways, by the
 wheel or by one finger, and a zoom keeps the middle of what was on screen where

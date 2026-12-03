@@ -218,7 +218,9 @@ export function BookPane({
     queryFn: () => fetchBook(note),
   });
 
-  const steps = zoomsFor(beside?.path);
+  /** Whether the open book is laid out in pages, which the view says once it has opened it. */
+  const [fixed, setFixed] = useState(false);
+  const steps = zoomsFor(fixed);
   const { zoom, zoomTo, zoomKey } = useZoom(note, steps);
 
   const onKeyDown = useBookKeys({
@@ -280,6 +282,7 @@ export function BookPane({
     beside,
     note,
     zoom,
+    onLayout: setFixed,
     onFocus,
     onMoved,
     onKeyDown,

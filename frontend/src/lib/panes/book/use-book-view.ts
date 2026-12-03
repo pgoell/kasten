@@ -31,6 +31,8 @@ export function useBookView(o: {
   note: string;
   /** The zoom in percent: the text's size in a flowing book, the page's against the pane's in a pdf. */
   zoom: number;
+  /** Whether the opened book is a pdf or pre-paginated epub, whose zoom is the page's; false while one opens. */
+  onLayout: (fixed: boolean) => void;
   onFocus: () => void;
   onMoved: (place: Place) => void;
   onKeyDown: (event: KeyboardEvent) => void;
@@ -58,6 +60,7 @@ export function useBookView(o: {
     beside,
     note,
     zoom,
+    onLayout,
     onFocus,
     onMoved,
     onKeyDown,
@@ -101,6 +104,7 @@ export function useBookView(o: {
     setBroken(false);
     setChapter(null);
     setRows([]);
+    onLayout(false);
     let cancelled = false;
     const view = document.createElement("foliate-view") as FoliateView;
     // Full alpha, not foliate's .3: the custom property crosses into the paginator's shadow root.
@@ -247,6 +251,7 @@ export function useBookView(o: {
       // Last, after the cancelled check: a passage parked while opening lands on top of the bookmark.
       // data-ready is the point a test waits for.
       ready.current = true;
+      onLayout(view.isFixedLayout === true);
       resized = fitPages(view, zoomRef);
       element?.setAttribute("data-ready", "");
       const parked = resumeSeek();
@@ -284,6 +289,7 @@ export function useBookView(o: {
     host,
     note,
     onKeyDown,
+    onLayout,
     ready,
     release,
     repaint,
