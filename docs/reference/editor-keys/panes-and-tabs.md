@@ -304,14 +304,12 @@ beside it.
 | --- | --- |
 | `+` or `=` | Zoom in one step |
 | `-` | Zoom out one step |
-| `0` | Zoom back to 100 percent |
 | `y` | Take the selected passage into today's dump, when one is held |
 | `Space` | Open the which-key panel, as in every pane |
 
 The zoom steps are 50, 75, 100, 125, 150, 200 and 300 percent. A button greys
-out at the end it cannot pass, and a click on the percent puts it back to 100.
-The zoom is kept per pdf in this browser, under the `kasten.zoom.1` key, so the
-pdf opens again at the zoom it was left at, a pinched one included.
+out at the end it cannot pass. `0` or a click on the percent goes back to 100.
+A pdf reopens at its last zoom in this browser.
 
 On a touch screen, two fingers pinch the page larger or smaller around the point
 between them, so the browser never zooms the whole app over the page. One finger
@@ -326,10 +324,9 @@ On a desktop, ctrl+wheel (cmd+wheel on a Mac) over the page zooms it about the
 pointer, and so does a trackpad pinch, which Chrome, Edge and Firefox send as
 ctrl+wheel and Safari as gesture events. The browser does not zoom the app over
 the page. A mouse notch zooms by a fifth at most; a trackpad follows the
-fingers. That zoom shares the value and the 50 to 300 percent of the buttons,
-and the page redraws sharp once the wheel stops. A wheel without ctrl scrolls
-the pages. Over the header and the thumbnails, and anywhere outside the pdf
-pane, ctrl+wheel and ctrl or cmd with `+`, `-` and `0` are the browser's, which zooms the whole app.
+fingers. That zoom shares the buttons' value and limits, and the page redraws
+sharp once the wheel stops. A plain wheel scrolls the pages. Elsewhere, ctrl+wheel and ctrl or cmd with `+`, `-` and `0` are the
+browser's, which zooms the whole app.
 
 From 900 px of pane width a column of page thumbnails sits on the left, drawn
 as the pages come into view. The page on screen has an accent ring, and a click
