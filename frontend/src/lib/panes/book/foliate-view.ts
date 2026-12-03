@@ -151,3 +151,57 @@ export function closeView(view: FoliateView): void {
 export function pdfLayer(doc: Document): HTMLElement | null {
   return doc.querySelector(".textLayer");
 }
+
+/**
+ * Zoom a pdf or pre-paginated epub to `percent` of foliate's fit-page, keeping the middle of the
+ * view where it was. foliate's `zoom` takes an absolute scale, so the fit is worked out here.
+ */
+export function zoomPages(view: FoliateView, percent: number): void {
+  const renderer = view.renderer;
+  if (renderer === undefined) return;
+  // A zoomed page is wider than the pane, and plain `center` would put its left edge out of reach.
+  renderer.style.justifyContent = "safe center";
+  renderer.style.alignItems = "safe center";
+  const fit = percent === 100 ? null : fitOf(view);
+  const scale = fit === null ? null : String(fit * (percent / 100));
+  if (scale === renderer.getAttribute("zoom")) return;
+  const x = (renderer.scrollLeft + renderer.clientWidth / 2) / (renderer.scrollWidth || 1);
+  const y = (renderer.scrollTop + renderer.clientHeight / 2) / (renderer.scrollHeight || 1);
+  if (scale === null) renderer.removeAttribute("zoom");
+  else renderer.setAttribute("zoom", scale);
+  renderer.scrollLeft = x * renderer.scrollWidth - renderer.clientWidth / 2;
+  renderer.scrollTop = y * renderer.scrollHeight - renderer.clientHeight / 2;
+}
+
+/**
+ * The scale foliate's fit-page gives the pages on screen (`fixed-layout.js:118-131`), or null before
+ * one has a size. A blank half of a spread is as wide as the page beside it, as foliate counts it.
+ */
+function fitOf(view: FoliateView): number | null {
+  const renderer = view.renderer;
+  if (renderer === undefined) return null;
+  const shown = (renderer.getContents?.() ?? [])
+    .map(({ doc }) => doc?.defaultView?.frameElement)
+    .filter(
+      (frame) => frame instanceof HTMLElement && frame.parentElement?.style.display !== "none",
+    )
+    .map((frame) => sizeOf((frame as HTMLIFrameElement).contentDocument));
+  const known = shown.find((size) => size !== null);
+  if (known === undefined || known === null) return null;
+  const sizes = shown.map((size) => size ?? known);
+  const width = sizes.reduce((sum, size) => sum + size.width, 0);
+  const height = Math.max(...sizes.map((size) => size.height));
+  const box = renderer.getBoundingClientRect();
+  const fit = Math.min(box.width / width, box.height / height);
+  return Number.isFinite(fit) && fit > 0 ? fit : null;
+}
+
+/** A page's size off its `<meta name="viewport">`, which foliate's pdf pages and fixed-layout epubs carry. */
+function sizeOf(doc: Document | null): { width: number; height: number } | null {
+  const content = doc?.querySelector('meta[name="viewport"]')?.getAttribute("content") ?? "";
+  const field = (name: string) =>
+    Number.parseFloat(content.match(new RegExp(`${name}\\s*=\\s*([\\d.]+)`))?.[1] ?? "");
+  const width = field("width");
+  const height = field("height");
+  return width > 0 && height > 0 ? { width, height } : null;
+}

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ContentsColumn, NoteColumn } from "@/components/books/book-columns";
 import { BookContents, type TocRow, tocRows } from "@/components/books/book-contents";
+import { useZoom, ZoomControl, zoomsFor } from "@/components/books/book-zoom";
 import { Rsvp } from "@/components/rsvp";
 import { TAKE_HOST } from "@/components/takes/take-button-view";
 import { useBookNoteTake } from "@/components/takes/use-book-note-take";
@@ -207,6 +208,21 @@ export function BookPane({
     setContents({ rows, start: rows.findIndex((row) => row.id === current) });
   }, []);
 
+  // A query rather than an effect, so two panes reading one book share the
+  // bytes and so an upload has a key to invalidate. Keyed on the note, which is
+  // the only half of the pair a pane holds: the vault answers which file is
+  // beside it, and `w` and the bookmark's type read that answer back out of
+  // this cache under the same key.
+  const { data: beside, error } = useQuery({
+    queryKey: ["book", note],
+    queryFn: () => fetchBook(note),
+  });
+
+  /** Whether the open book is laid out in pages, which the view says once it has opened it. */
+  const [fixed, setFixed] = useState(false);
+  const steps = zoomsFor(fixed);
+  const { zoom, zoomTo, zoomKey } = useZoom(note, steps);
+
   const onKeyDown = useBookKeys({
     wrapper,
     viewRef,
@@ -216,6 +232,7 @@ export function BookPane({
     scroll,
     take,
     openContents,
+    zoomKey,
   });
 
   /**
@@ -237,16 +254,6 @@ export function BookPane({
     void viewRef.current?.goTo(href);
     closeContents();
   }
-
-  // A query rather than an effect, so two panes reading one book share the
-  // bytes and so an upload has a key to invalidate. Keyed on the note, which is
-  // the only half of the pair a pane holds: the vault answers which file is
-  // beside it, and `w` and the bookmark's type read that answer back out of
-  // this cache under the same key.
-  const { data: beside, error } = useQuery({
-    queryKey: ["book", note],
-    queryFn: () => fetchBook(note),
-  });
 
   // A take forgets the last book's toast and passage when the note or the book
   // bytes change, so a new book in the pane shows no old toast over it.
@@ -274,6 +281,8 @@ export function BookPane({
     ready,
     beside,
     note,
+    zoom,
+    onLayout: setFixed,
     onFocus,
     onMoved,
     onKeyDown,
@@ -342,10 +351,16 @@ export function BookPane({
         <span className="min-w-0 flex-1 truncate font-mono text-k-ink" title={note}>
           {noteName(note)}
         </span>
-        {chapter !== null && <span className="min-w-0 truncate text-k-muted">{chapter.label}</span>}
-        <span className="shrink-0 text-k-muted tabular-nums">
+        {/* The chapter and the percent not on a phone, where the footer says both and the zoom needs the room. */}
+        {chapter !== null && (
+          <span className="min-w-0 truncate text-k-muted pointer-coarse:hidden">
+            {chapter.label}
+          </span>
+        )}
+        <span className="shrink-0 text-k-muted tabular-nums pointer-coarse:hidden">
           {percent === null ? "" : `${percent}%`}
         </span>
+        <ZoomControl zoom={zoom} steps={steps} onZoom={zoomTo} />
         {/* The same look as the pdf pane's Note beside, the one other way out of a pane. */}
         <button
           type="button"

@@ -43,6 +43,8 @@ function mount() {
       ready,
       beside,
       note: "20 Literature/DDIA.md",
+      zoom: 100,
+      onLayout: noop,
       ...callbacks,
     }),
   );

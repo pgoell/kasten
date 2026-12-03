@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { PAGE_ZOOMS, useZoom, ZoomControl, zoomStep } from "@/components/books/book-zoom";
 import { usePdfTake } from "@/components/pdf/pdf-take";
 import { PdfThumbs, THUMBS_FROM, type ThumbsHandle } from "@/components/pdf/pdf-thumbs";
 import { Rsvp } from "@/components/rsvp";
@@ -40,13 +41,6 @@ interface PdfPaneProps {
 
 const LABEL = "shrink-0 text-[11px] tracking-wide text-k-muted uppercase";
 
-/** The zoom the buttons and the `+` and `-` keys walk through, in percent. */
-const ZOOMS = [50, 75, 100, 125, 150, 200, 300];
-
-// A square on a touch screen, so the glyph has a 44 px target to sit in, centred.
-const BUTTON =
-  "inline-flex shrink-0 items-center justify-center px-1 text-[13px] text-k-link hover:text-k-accent focus-visible:text-k-accent active:text-k-accent disabled:text-k-muted pointer-coarse:min-h-11 pointer-coarse:min-w-11";
-
 /**
  * One pdf out of the vault, drawn with pdf.js so `#page=N` opens the page (#353).
  * A phone's own viewer ignores `#page`.
@@ -71,7 +65,8 @@ export function PdfPane({
   const [pending, setPending] = useState("");
   const [file, setFile] = useState<PdfFile>();
   const [current, setCurrent] = useState(page ?? 1);
-  const [zoom, setZoom] = useState(100);
+  // Kept per pdf in this browser, so it opens again at the zoom it was left at.
+  const { zoom, zoomTo: setZoom } = useZoom(path, PAGE_ZOOMS);
   /** Whether the pane is wide enough for the thumbnail column, measured on the pane itself. */
   const [wide, setWide] = useState(false);
   const take = usePdfTake({ path, box, wrapper, archive });
@@ -161,11 +156,6 @@ export function PdfPane({
     if (focusSignal) panel.current?.focus();
   }, [focusSignal]);
 
-  /** The zoom a button or a key moves to, or undefined at the end it is already at. */
-  const below = ZOOMS.filter((step) => step < zoom);
-  const lower = below[below.length - 1];
-  const higher = ZOOMS.find((step) => step > zoom);
-
   function zoomTo(next: number) {
     setZoom(next);
     view.current?.setZoom(next / 100);
@@ -185,7 +175,7 @@ export function PdfPane({
       return;
     }
 
-    plainKey(event, { lower, higher, zoomTo, commands, setPending });
+    plainKey(event, { zoom, zoomTo, commands, setPending });
   }
 
   return (
@@ -203,31 +193,7 @@ export function PdfPane({
         <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-k-ink" title={path}>
           {path}
         </span>
-        <button
-          type="button"
-          aria-label="Zoom out"
-          disabled={lower === undefined}
-          onClick={() => {
-            if (lower !== undefined) zoomTo(lower);
-          }}
-          className={BUTTON}
-        >
-          {"−"}
-        </button>
-        <span aria-live="polite" className="shrink-0 text-[13px] text-k-muted tabular-nums">
-          {`${zoom}%`}
-        </span>
-        <button
-          type="button"
-          aria-label="Zoom in"
-          disabled={higher === undefined}
-          onClick={() => {
-            if (higher !== undefined) zoomTo(higher);
-          }}
-          className={BUTTON}
-        >
-          +
-        </button>
+        <ZoomControl zoom={zoom} steps={PAGE_ZOOMS} onZoom={zoomTo} />
         <button
           type="button"
           onClick={onNoteBeside}
@@ -295,8 +261,7 @@ function continueLeader(
 function plainKey(
   event: React.KeyboardEvent,
   o: {
-    lower: number | undefined;
-    higher: number | undefined;
+    zoom: number;
     zoomTo: (next: number) => void;
     commands: EditorCommands;
     setPending: (next: string) => void;
@@ -305,7 +270,7 @@ function plainKey(
   if (event.ctrlKey || event.altKey || event.metaKey) return;
   const { key } = event;
 
-  const step = zoomStep(key, o.lower, o.higher);
+  const step = zoomStep(key, o.zoom, PAGE_ZOOMS);
   if (step !== null) {
     event.preventDefault();
     if (step !== undefined) o.zoomTo(step);
@@ -316,15 +281,4 @@ function plainKey(
     if (!beginLeader(paneOpener(o.commands))) o.setPending(key);
     event.preventDefault();
   }
-}
-
-/**
- * The zoom a zoom key moves to, undefined at the end it is already at, or null for any other key.
- * `=` is the `+` key without shift, so the key that zooms in on a US layout
- * and the one a reader presses to zoom in either way are both taken.
- */
-function zoomStep(key: string, lower: number | undefined, higher: number | undefined) {
-  if (key === "+" || key === "=") return higher;
-  if (key === "-") return lower;
-  return null;
 }

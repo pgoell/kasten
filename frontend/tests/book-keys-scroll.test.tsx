@@ -35,6 +35,7 @@ function mount(view: FoliateView) {
   const viewRef = { current: view } as RefObject<FoliateView | null>;
   const commands = stubCommands();
   const contentsOpen = { current: false } as RefObject<boolean>;
+  const zoomKey = vi.fn((key: string) => "+=-0".includes(key));
   const { unmount } = renderHook(() => {
     const turns = useBookTurns({
       wrapper: wrapperRef,
@@ -52,11 +53,12 @@ function mount(view: FoliateView) {
       scroll: turns.scroll,
       take: vi.fn() as unknown as BookTake["take"],
       openContents: vi.fn(),
+      zoomKey,
     });
   });
   const press = (key: string, held: KeyboardEventInit = {}) =>
     wrapper.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...held }));
-  return { wrapper, commands, press, unmount };
+  return { wrapper, commands, press, unmount, zoomKey };
 }
 
 afterEach(() => {
@@ -163,5 +165,31 @@ describe("Space in the book", () => {
     expect(spy).toHaveBeenCalledTimes(1);
     unmount();
     off();
+  });
+});
+
+describe("the zoom keys in the book", () => {
+  it("hands +, which shift types, and =, - and 0 to the zoom", () => {
+    const { view } = flowing();
+    const { press, unmount, zoomKey } = mount(view);
+
+    press("+", { shiftKey: true });
+    press("=");
+    press("-");
+    press("0");
+
+    expect(zoomKey.mock.calls.map(([key]) => key)).toEqual(["+", "=", "-", "0"]);
+    unmount();
+  });
+
+  it("leaves ctrl or cmd with + and - to the browser, which zooms the app", () => {
+    const { view } = flowing();
+    const { press, unmount, zoomKey } = mount(view);
+
+    press("=", { ctrlKey: true });
+    press("-", { metaKey: true });
+
+    expect(zoomKey).not.toHaveBeenCalled();
+    unmount();
   });
 });

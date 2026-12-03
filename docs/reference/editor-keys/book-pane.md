@@ -119,6 +119,9 @@ the other panes. `?` opens key help.
 | `k` | Scroll the text up three lines, or turn the page back |
 | `Escape` | Put the selection away and give the keys back to kasten |
 | `t` | Open the contents |
+| `+` or `=` | Zoom in one step |
+| `-` | Zoom out one step |
+| `0` | Zoom back to 100 percent |
 | `y` | Take the selected passage into the note |
 | `w` | Download the book as a file |
 | `q` | Close the book, writing the place first |
@@ -264,3 +267,29 @@ write from the reader. A reader alone in its tab leaves Today behind.
 Moving the folder that holds the pair carries the reader with it. Renaming the
 note alone does not, because the file stays where it was, and the reader then
 says its note is gone.
+
+## The zoom
+
+The header carries minus and plus buttons with the zoom between them in
+percent, and a click on the percent puts it back to 100. The `+`, `=`, `-` and
+`0` keys move the same zoom. With ctrl or cmd held those keys stay the
+browser's, which zooms the whole app.
+
+In a flowing epub the zoom is the size of the text, in steps of 70, 80, 90, 100, 110,
+125, 150, 175 and 200 percent of the app's reading size. The text keeps its
+measure and flows again at the new size, and the paragraph on screen stays on
+screen. A zoom is no page turn, so it writes no `reading:` place.
+
+In a pdf or a pre-paginated epub, such as a comic, the zoom is the page against the pane, in the pdf pane's steps of 50,
+75, 100, 125, 150, 200 and 300 percent, 100 being the whole page fitted to the
+pane. Past 100 the page is larger than the pane and scrolls both ways, by the
+wheel or by one finger, and a zoom keeps the middle of what was on screen where
+it was. The next page opens at its top left at the same zoom, and a resized pane
+keeps the zoom as a share of its new size.
+
+The zoom is kept per book in this browser, not in the note, so a phone and a
+laptop each open the book at the zoom they last left it at. It is under the
+`kasten.zoom.1` key in the browser's storage, and a book at 100 percent has no
+entry there. On a phone the header leaves out the chapter and the percent read,
+which the foot of the pane carries, to make room for the buttons. Two fingers on
+the page are the browser's own pinch, which zooms the whole app.

@@ -12,6 +12,7 @@ import {
   pdfLayer,
   placeOf,
   progressOf,
+  zoomPages,
 } from "@/lib/panes/book/foliate-view";
 import type { BookHighlights } from "@/lib/panes/book/use-book-highlights";
 import type { BookTake } from "@/lib/panes/book/use-book-take";
@@ -28,6 +29,10 @@ export function useBookView(o: {
   ready: RefObject<boolean>;
   beside: BookBeside | undefined;
   note: string;
+  /** The zoom in percent: the text's size in a flowing book, the page's against the pane's in a pdf. */
+  zoom: number;
+  /** Whether the opened book is a pdf or pre-paginated epub, whose zoom is the page's; false while one opens. */
+  onLayout: (fixed: boolean) => void;
   onFocus: () => void;
   onMoved: (place: Place) => void;
   onKeyDown: (event: KeyboardEvent) => void;
@@ -54,6 +59,8 @@ export function useBookView(o: {
     ready,
     beside,
     note,
+    zoom,
+    onLayout,
     onFocus,
     onMoved,
     onKeyDown,
@@ -78,9 +85,12 @@ export function useBookView(o: {
   // Set in a layout effect, so a relocate before the passive effects sees the current `onMoved`.
   const onFocusRef = useRef(onFocus);
   const onMovedRef = useRef(onMoved);
+  // Read by the view as it opens, turns and resizes, so a zoom change does not rebuild it.
+  const zoomRef = useRef(zoom);
   useLayoutEffect(() => {
     onFocusRef.current = onFocus;
     onMovedRef.current = onMoved;
+    zoomRef.current = zoom;
   });
 
   /** That a click or a Tab landed in the book, which no ancestor is told. */
@@ -94,6 +104,7 @@ export function useBookView(o: {
     setBroken(false);
     setChapter(null);
     setRows([]);
+    onLayout(false);
     let cancelled = false;
     const view = document.createElement("foliate-view") as FoliateView;
     // Full alpha, not foliate's .3: the custom property crosses into the paginator's shadow root.
@@ -142,6 +153,12 @@ export function useBookView(o: {
       setProgress(progressOf(view));
       // Set before the returns below: a chapter change is a move, whatever the reason.
       setChapter(chapterOf(view));
+      // A new page of a zoomed pdf starts at its top left, at a zoom fitted to its own size.
+      if (view.isFixedLayout && renderer !== undefined) {
+        renderer.scrollTop = 0;
+        renderer.scrollLeft = 0;
+        zoomPages(view, zoomRef.current);
+      }
 
       follow();
 
@@ -222,7 +239,7 @@ export function useBookView(o: {
       if (!view.isFixedLayout) scrollFlowing(view);
       setRows(tocRows(view.book?.toc));
       // Load-bearing `?.`: fixed-layout.js has no setStyles, so a plain call throws on a valid epub.
-      view.renderer?.setStyles?.(pageStyles());
+      view.renderer?.setStyles?.(pageStyles(zoomRef.current / 100));
       // Not optional: open() mounts the renderer but navigates nowhere, so init must run.
       await initAt(view, readField(text, "reading"));
       // Checked again, or the fallback below builds a view over a closed one.
@@ -234,17 +251,23 @@ export function useBookView(o: {
       // Last, after the cancelled check: a passage parked while opening lands on top of the bookmark.
       // data-ready is the point a test waits for.
       ready.current = true;
+      onLayout(view.isFixedLayout === true);
+      resized = fitPages(view, zoomRef);
       element?.setAttribute("data-ready", "");
       const parked = resumeSeek();
       release(view, parked);
     }
+    let resized: ResizeObserver | undefined;
     // The colors are read when set, so each theme switch sets them again.
-    const retheme = onThemeChange(() => view.renderer?.setStyles?.(pageStyles()));
+    const retheme = onThemeChange(() =>
+      view.renderer?.setStyles?.(pageStyles(zoomRef.current / 100)),
+    );
     void draw();
 
     return () => {
       cancelled = true;
       retheme();
+      resized?.disconnect();
       document.removeEventListener("visibilitychange", onVisible);
       view.removeEventListener("create-overlay", onOverlay);
       renderer?.removeEventListener("relocate", onRelocate);
@@ -266,6 +289,7 @@ export function useBookView(o: {
     host,
     note,
     onKeyDown,
+    onLayout,
     ready,
     release,
     repaint,
@@ -277,7 +301,28 @@ export function useBookView(o: {
     watchPage,
   ]);
 
+  // A step of the zoom on the open book. Set before `ready` is, the open applies it itself.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (view === null || !ready.current) return;
+    if (view.isFixedLayout) zoomPages(view, zoom);
+    else view.renderer?.setStyles?.(pageStyles(zoom / 100));
+  }, [zoom, viewRef, ready]);
+
   return { broken, progress, chapter, rows };
+}
+
+/**
+ * Zoom a pdf or pre-paginated epub as it opens, and again whenever the pane resizes: foliate keeps
+ * an absolute zoom over a resize, so the share of the pane is worked out afresh.
+ */
+function fitPages(view: FoliateView, zoom: RefObject<number>): ResizeObserver | undefined {
+  const renderer = view.renderer;
+  if (!view.isFixedLayout || renderer === undefined) return undefined;
+  zoomPages(view, zoom.current);
+  const resized = new ResizeObserver(() => zoomPages(view, zoom.current));
+  resized.observe(renderer);
+  return resized;
 }
 
 /** The contents entry the view is inside, or null where the book names none. */

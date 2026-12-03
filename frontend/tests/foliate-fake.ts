@@ -41,6 +41,9 @@ interface FakeRenderer extends EventTarget {
   setAttribute(name: string, value: string): void;
   /** Read back off `attributes`, as the pane asks the flow before it fits a cover. */
   getAttribute(name: string): string | null;
+  removeAttribute(name: string): void;
+  /** The host's own style, which the zoom of a fixed-layout book sets its centring on. */
+  style: Partial<CSSStyleDeclaration>;
   /** The box the pane fits a cover page to. */
   getBoundingClientRect(): DOMRect;
   /** Every step of the renderer's own, `distance` as it was given, so a case can tell a scroll from a turn. */
@@ -230,6 +233,10 @@ export class FakeView extends HTMLElement {
       renderer.attributes.set(name, value);
     };
     renderer.getAttribute = (name) => renderer.attributes.get(name) ?? null;
+    renderer.removeAttribute = (name) => {
+      renderer.attributes.delete(name);
+    };
+    renderer.style = {};
     // No layout here, so the pane measures nothing, as jsdom's own boxes are.
     renderer.getBoundingClientRect = () => new DOMRect();
     renderer.next = (distance) => {

@@ -1,6 +1,7 @@
 import type { Root } from "react-dom/client";
 import type { FoliateView } from "@/lib/panes/book/foliate-view";
 import plainUrl from "../fixtures/plain.epub?url";
+import plainPdfUrl from "../fixtures/plain.pdf?url";
 import { chooseTheme, drawBook, drawn, sections, trackMounted } from "./book-pane-fixture";
 
 const { fetchBook, fetchNote } = vi.hoisted(() => ({ fetchBook: vi.fn(), fetchNote: vi.fn() }));
@@ -91,5 +92,83 @@ describe("the place in a scrolled book", () => {
 
     await vi.waitFor(() => expect(moved.length).toBeGreaterThan(0), { timeout: 5_000 });
     expect(moved.at(-1)).not.toBe(before);
+  }, 30_000);
+});
+
+describe("the zoom of a book", () => {
+  afterEach(() => {
+    mounted?.root.unmount();
+    mounted?.container.remove();
+    mounted = null;
+    localStorage.clear();
+  });
+
+  const button = (container: HTMLElement, label: string) =>
+    container.querySelector(`[aria-label="${label}"]`) as HTMLButtonElement;
+  const readout = (container: HTMLElement) =>
+    container.querySelector("[data-zoom] [aria-live]")?.textContent;
+  /** The width of the page on screen, its iframe being scaled with the zoom. */
+  const pageWidth = (view: FoliateView) => {
+    const frame = view.renderer?.getContents?.()[0]?.doc.defaultView?.frameElement;
+    return frame?.getBoundingClientRect().width ?? 0;
+  };
+  const fontSize = (doc: Document) =>
+    Number.parseFloat((doc.defaultView as Window).getComputedStyle(doc.body).fontSize);
+
+  it("sets a flowing book's text larger, keeps the place and writes none", async () => {
+    chooseTheme("light", "poel");
+    const moved: string[] = [];
+    const { container } = await drawBook("", plainUrl, (place) => moved.push(place.cfi));
+    container.style.cssText = "width: 1200px; height: 700px;";
+    const view = await viewIn(container);
+    await vi.waitFor(() => expect(sections.length).toBeGreaterThan(0), { timeout: 10_000 });
+    await drawn();
+    view.renderer?.next(91);
+    await vi.waitFor(() => expect(moved.length).toBeGreaterThan(0), { timeout: 5_000 });
+    const place = moved.at(-1);
+    const doc = sections.at(-1) as Document;
+    const before = fontSize(doc);
+
+    button(container, "Zoom in").click();
+    await vi.waitFor(() => expect(readout(container)).toBe("110%"));
+    button(container, "Zoom in").click();
+
+    await vi.waitFor(() => expect(readout(container)).toBe("125%"));
+    await vi.waitFor(() => expect(fontSize(doc)).toBeCloseTo(before * 1.25, 1));
+    await drawn();
+    // The paginator re-anchors on the paragraph it showed, and an anchor is no turn to write.
+    expect.soft(moved.at(-1)).toBe(place);
+    expect.soft(view.lastLocation?.cfi).toContain("/4[para]");
+    expect.soft(JSON.parse(localStorage.getItem("kasten.zoom.1") ?? "{}")).toEqual({
+      "20 Literature/Plain.md": 125,
+    });
+  }, 30_000);
+
+  it("zooms a pdf's page past the pane, and opens it again at that zoom", async () => {
+    chooseTheme("light", "poel");
+    const { container } = await drawBook("", plainPdfUrl);
+    const view = await viewIn(container);
+    await drawn();
+    const fitted = pageWidth(view);
+
+    button(container, "Zoom in").click();
+    await vi.waitFor(() => expect(readout(container)).toBe("125%"));
+    button(container, "Zoom in").click();
+
+    await vi.waitFor(() => expect(readout(container)).toBe("150%"));
+    await vi.waitFor(() => expect(pageWidth(view)).toBeCloseTo(fitted * 1.5, 0));
+    // The page is taller than the pane now, and the pane scrolls to reach the rest of it.
+    const renderer = view.renderer as HTMLElement;
+    expect(renderer.scrollHeight).toBeGreaterThan(renderer.clientHeight);
+
+    mounted?.root.unmount();
+    mounted?.container.remove();
+    mounted = null;
+    const reopened = await drawBook("", plainPdfUrl);
+    const again = await viewIn(reopened.container);
+    await drawn();
+
+    expect.soft(readout(reopened.container)).toBe("150%");
+    await vi.waitFor(() => expect(pageWidth(again)).toBeCloseTo(fitted * 1.5, 0));
   }, 30_000);
 });

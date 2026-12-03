@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { ZOOM_KEY } from "@/components/books/book-zoom";
 import { PdfPane } from "@/components/pdf/pdf-pane";
 import type { PdfFile, ShowOptions } from "@/lib/panes/book/pdf-view";
 import { pickPalette, toggleTheme } from "@/lib/ui/theme";
@@ -99,6 +100,7 @@ describe("the pdf pane's header and zoom", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    localStorage.removeItem(ZOOM_KEY);
   });
 
   it("the header reads PDF, the path, the zoom and Note beside, in that order", () => {
@@ -145,6 +147,22 @@ describe("the pdf pane's header and zoom", () => {
     expect(zoomed()).toBe("125%");
     fireEvent.keyDown(section, { key: "+", ctrlKey: true });
     expect(zoomed()).toBe("125%");
+  });
+
+  it("0 puts the zoom back to 100%, and the pdf opens again at the zoom it was left at", () => {
+    const { container, unmount } = renderPane();
+    const section = () => container.querySelector("[data-pdf-pane]") as HTMLElement;
+
+    fireEvent.keyDown(section(), { key: "+" });
+    fireEvent.keyDown(section(), { key: "0" });
+    expect(zoomed()).toBe("100%");
+    fireEvent.keyDown(section(), { key: "+" });
+    fireEvent.keyDown(section(), { key: "+" });
+    unmount();
+    renderPane();
+
+    expect(zoomed()).toBe("150%");
+    expect(pdf.options?.zoom).toBe(1.5);
   });
 
   it("the + key at 300% and the - key at 50% leave the zoom where it is", () => {

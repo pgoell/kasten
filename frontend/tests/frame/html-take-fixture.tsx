@@ -9,6 +9,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { commands as browser, page, userEvent } from "vitest/browser";
+import { ZOOM_KEY } from "@/components/books/book-zoom";
 import { HtmlPane } from "@/components/html-pane";
 import { Toolbar } from "@/components/toolbar";
 import { WhichKey } from "@/components/which-key";
@@ -74,6 +75,7 @@ export async function tearDown({ host, root }: Mounted) {
   localStorage.removeItem(THEME_KEY);
   localStorage.removeItem(PALETTE_KEY);
   localStorage.removeItem("kasten.vim");
+  localStorage.removeItem(ZOOM_KEY);
   await browser.unservePages();
   await page.viewport(1440, 900);
   await browser.emulateMedia({});
