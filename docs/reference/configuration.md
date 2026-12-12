@@ -336,6 +336,9 @@ Unset, the issuer comes from the request, as in dev and the tests. In production
 the world sees `https`, and every comparison fails.
 
 The backend logs a warning at startup while this is empty.
+It also bounds the `Origin` check on the
+[consent `POST`](/reference/agent-api/oauth.md#get-and-post-apioauthauthorize):
+`https://{value}` is accepted there as well as the request's own origin.
 
 ## KASTEN_GEMINI_REDIRECT
 
@@ -344,9 +347,6 @@ The callback of your own Gemini connector, such as
 Empty by default, which refuses Gemini. It is matched whole, because every
 Google account's connectors share that host.
 [Connect an agent](/how-to/connect-an-agent.md#gemini) says where to find it.
-It also bounds the `Origin` check on the
-[consent `POST`](/reference/agent-api/oauth.md#get-and-post-apioauthauthorize):
-`https://{value}` is accepted there as well as the request's own origin.
 
 ## The shared lists and push
 
