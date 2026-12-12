@@ -1,4 +1,4 @@
-"""The authorization server claude.ai and chatgpt.com reach the vault through.
+"""The authorization server claude.ai, chatgpt.com and Gemini reach the vault through.
 
 Issues an ordinary `tokens.json` row, so the bearer gate treats a grant like a typed token.
 Caddy leaves `/.well-known/*` and `/agent/oauth/token` without `oauth2_auth`. Register this
@@ -99,7 +99,14 @@ def challenge(host: str, secure: bool) -> str:
 
 def _permitted(redirect_uri: str) -> bool:
     """Whether a code may be sent there at all."""
-    return redirect_uri in REDIRECTS or PER_APP.fullmatch(redirect_uri) is not None
+    if not redirect_uri:
+        return False
+
+    return (
+        redirect_uri in REDIRECTS
+        or redirect_uri == get_settings().gemini_redirect
+        or PER_APP.fullmatch(redirect_uri) is not None
+    )
 
 
 def _same_origin(request: Request) -> bool:

@@ -116,7 +116,7 @@ asks it for the `ts.net` certificate. Binding to the tailnet address keeps the
 ports off every other interface, and Caddy also drops any request to a gated
 route that does not come from a Tailscale address.
 
-An agent connector on claude.ai or chatgpt.com cannot reach a tailnet, so this
+An agent connector on claude.ai, chatgpt.com or Gemini cannot reach a tailnet, so this
 gate rules those out. Claude Code or codex on a machine in the tailnet works.
 
 ## 3. Make the data directory

@@ -1,7 +1,7 @@
 ---
 type: How-to Guide
 title: Connect an agent
-description: Mint, list and revoke a token, then point Claude Code, codex, claude.ai, chatgpt.com, another MCP client or curl at the vault, or install the skill where MCP is off.
+description: Mint, list and revoke a token, then point Claude Code, codex, claude.ai, chatgpt.com, Gemini, another MCP client or curl at the vault, or install the skill where MCP is off.
 tags: [agent, mcp, tokens, oauth, claude]
 status: stable
 ---
@@ -9,8 +9,8 @@ status: stable
 # Connect an agent
 
 An agent on another machine reaches the vault through `/agent/`, with a token
-and nothing else. A client that can send a header is given one. claude.ai and
-chatgpt.com cannot, so they go through an OAuth flow that hands them the same
+and nothing else. A client that can send a header is given one. claude.ai,
+chatgpt.com and Gemini cannot, so they go through an OAuth flow that hands them the same
 kind of token. What either grants, and what neither does, is
 [The agent boundary](/explanation/the-agent-boundary.md).
 
@@ -173,7 +173,7 @@ way Claude Code does: the URL is `https://notes.example.com/agent/mcp`, the
 header is `Authorization: Bearer <secret>`, and every request is a `POST`.
 
 Do not expect such a client to sign in through OAuth. kasten sends a code only
-to the claude.ai, claude.com and chatgpt.com callbacks
+to the claude.ai, claude.com and chatgpt.com callbacks and your own Gemini one,
 [listed in the Agent API](/reference/agent-api/oauth.md#get-and-post-apioauthauthorize),
 and it has no endpoint for a client to register itself. A client that offers
 a sign-in button fails there; give it a token instead.
@@ -313,6 +313,30 @@ page's text. A file attached to the chat has no
 URL, and the model sees only its text, so it cannot be filed this way. Save it
 from the browser instead.
 
+## Gemini
+
+Gemini signs in the same way and needs the same two things as
+[claude.ai and chatgpt.com](#claudeai-and-chatgptcom), plus one setting: Google
+gives each connector a callback bound to your account, so kasten has to be told
+yours.
+
+1. In the Gemini web app, add a custom app with the URL
+   `https://notes.example.com/agent/mcp`. Leave the client ID and secret empty.
+2. Gemini opens a kasten page that answers `400`. Copy the `redirect_uri` value
+   out of its address, up to the next `&`, with any `%3A` written as `:` and
+   `%2F` as `/`.
+3. Set [`KASTEN_GEMINI_REDIRECT`](/reference/configuration.md#kasten_gemini_redirect)
+   to it and recreate the backend container.
+4. Connect again in Gemini, and press the button on the kasten page.
+
+`/tokens` lists the token as `oauth-redirect.googleusercontent.com`. If a later
+connect answers `400` again, compare the decoded `redirect_uri` with the
+setting.
+
+Google decides who gets custom apps:
+[its help page](https://support.google.com/gemini/answer/17209137) lists the
+conditions.
+
 ## When it does not work
 
 | What you see | What it means |
@@ -327,7 +351,7 @@ from the browser instead.
 | A sign-in page or a `401` from the gate on `/agent/*` or `/.well-known/*` | The proxy gates a route it must leave open. See [Reverse-proxy routes](/reference/reverse-proxy-routes.md) |
 | A connector fails at once, with no consent page | The issuer does not match. Check that `curl https://notes.example.com/.well-known/oauth-authorization-server` names `https://notes.example.com` exactly |
 | `403` after pressing Connect | The consent `POST` looked cross-site. See above |
-| `400` after pressing Connect | The client's callback is not one kasten sends codes to. Only claude.ai, claude.com and chatgpt.com are |
+| `400` instead of the consent page | The client's callback is not one kasten sends codes to. Only claude.ai, claude.com, chatgpt.com and the one in `KASTEN_GEMINI_REDIRECT` are |
 | `option --variable: is unknown` from the skill | curl is older than 8.3 |
 | Every token gone after an upgrade | `KASTEN_TOKENS_PATH` is not on a host mount. Mount its directory and mint again |
 | A mint that fails with a `500` | The token file itself is bind-mounted rather than its directory. Mount the directory |

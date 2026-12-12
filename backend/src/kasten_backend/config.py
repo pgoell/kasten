@@ -184,6 +184,13 @@ class Settings(BaseSettings):
     production names the hostname Caddy serves.
     """
 
+    gemini_redirect: str = ""
+    """The one Gemini callback a sign-in code may go to, or empty for none.
+
+    Google puts an id bound to your account in its path. Any other id on that host belongs to
+    someone else's connector, so the address is matched whole.
+    """
+
     skills_path: str = ".claude/skills"
     """The folder holding the Claude Code skills, which `list_skills` and `read_skill` read.
 

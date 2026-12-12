@@ -340,6 +340,14 @@ It also bounds the `Origin` check on the
 [consent `POST`](/reference/agent-api/oauth.md#get-and-post-apioauthauthorize):
 `https://{value}` is accepted there as well as the request's own origin.
 
+## KASTEN_GEMINI_REDIRECT
+
+The callback of your own Gemini connector, such as
+`https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-xxxxxxxx`.
+Empty by default, which refuses Gemini. It is matched whole, because every
+Google account's connectors share that host.
+[Connect an agent](/how-to/connect-an-agent.md#gemini) says where to find it.
+
 ## The shared lists and push
 
 `KASTEN_SHARE_HOST`, `_OWNER`, `_LOGS_DONE`: [The shared lists](/reference/configuration/shared-lists.md).
