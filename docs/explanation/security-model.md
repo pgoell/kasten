@@ -146,7 +146,7 @@ spend it, as whoever reaches the shell can.
 The gate does most of the work, but two attacks get through some gates and not
 others, so the backend checks for them itself.
 
-**The consent step.** Pressing Connect in a claude.ai or chatgpt.com flow posts
+**The consent step.** Pressing Connect in a claude.ai, chatgpt.com or Gemini flow posts
 to `/api/oauth/authorize`, and that post mints a code. oauth2-proxy's
 `SameSite=Lax` cookie keeps another site from pressing the button for you;
 basic auth does not, because the browser resends the password with any post to

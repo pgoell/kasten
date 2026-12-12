@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Agent OAuth flow
-description: The authorization server kasten runs for claude.ai and chatgpt.com, the routes it answers on, the redirect addresses it accepts, and why each route sits where it does.
+description: The authorization server kasten runs for claude.ai, chatgpt.com and Gemini, the routes it answers on, the redirect addresses it accepts, and why each route sits where it does.
 tags: [api, agent, tokens, oauth, backend]
 status: stable
 ---
@@ -10,20 +10,21 @@ status: stable
 
 ## The OAuth flow
 
-claude.ai and chatgpt.com have no field for a header, so neither can be handed a
-token minted at `/tokens`. Both instead discover an authorization server, send
+claude.ai, chatgpt.com and Gemini have no field for a header, so none can be handed a
+token minted at `/tokens`. They instead discover an authorization server, send
 you through it, and carry what it issues. The routes below are that server, and
 walking a product through them is
 [Connect an agent](/how-to/connect-an-agent.md).
 
-Only those two products can use this flow, because a code is sent only to the
+Only those three products can use this flow, because a code is sent only to the
 redirect addresses [listed below](#get-and-post-apioauthauthorize). Claude Code,
 codex and any other MCP client send the header instead: kasten has no
 registration endpoint, and a loopback redirect on your own machine is not on the
 list.
 
 What the flow issues is an ordinary row in the same store, named for the
-client's callback host: `claude.ai`, `claude.com` or `chatgpt.com`. The gate above cannot tell an OAuth
+client's callback host: `claude.ai`, `claude.com`, `chatgpt.com` or
+`oauth-redirect.googleusercontent.com` for Gemini. The gate above cannot tell an OAuth
 grant from a token typed into a terminal, `/tokens` revokes both with the same
 button, and a note written through a connector reads
 `agent(claude.ai): index.md` in `jj log`. A second Connect from the same product
@@ -94,12 +95,13 @@ RFC 8414. Every field here is read by one product or the other.
 
 `S256` above all: chatgpt.com refuses a server whose metadata omits it before it
 tries anything. `none` is what lets a client with no secret reach the token
-endpoint, which is both of them.
+endpoint, which is all of them.
 
 `client_id_metadata_document_supported` is for chatgpt.com, which needs a way to
 get a `client_id` and greys out its add button when the server offers none.
 With the flag it sends `https://chatgpt.com/oauth/client.json` as the id and
-skips registration. kasten never fetches that document and never reads a
+skips registration. Gemini does the same with a document on
+`accountlinking.google.com`. kasten never fetches that document and never reads a
 `client_id` at all: the redirect allowlist below decides where a code goes.
 
 ### GET and POST /api/oauth/authorize
@@ -135,8 +137,9 @@ here. It answers `403` and redirects nowhere when:
 does not break the real consent page. A request with neither header came from
 no browser and passes.
 
-`redirect_uri` is matched whole and never by prefix, against three addresses and
-one pattern:
+`redirect_uri` is matched whole and never by prefix, against the address in
+[`KASTEN_GEMINI_REDIRECT`](/reference/configuration.md#kasten_gemini_redirect)
+when that is set, three fixed addresses and one pattern:
 
 ```
 https://claude.ai/api/mcp/auth_callback
