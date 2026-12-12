@@ -323,13 +323,15 @@ yours.
 1. In the Gemini web app, add a custom app with the URL
    `https://notes.example.com/agent/mcp`. Leave the client ID and secret empty.
 2. Gemini opens a kasten page that answers `400`. Copy the `redirect_uri` value
-   out of its address, up to the next `&`.
+   out of its address, up to the next `&`, with any `%3A` written as `:` and
+   `%2F` as `/`.
 3. Set [`KASTEN_GEMINI_REDIRECT`](/reference/configuration.md#kasten_gemini_redirect)
    to it and recreate the backend container.
 4. Connect again in Gemini, and press the button on the kasten page.
 
 `/tokens` lists the token as `oauth-redirect.googleusercontent.com`. If a later
-connect answers `400` again, compare the `redirect_uri` with the setting.
+connect answers `400` again, compare the decoded `redirect_uri` with the
+setting.
 
 Google decides who gets custom apps:
 [its help page](https://support.google.com/gemini/answer/17209137) lists the
