@@ -8,7 +8,7 @@
 # Debian one: musl and glibc sort text differently, and a data directory moved
 # between them needs every text index rebuilt.
 
-FROM postgres:17.11-alpine3.24@sha256:e5d2edd28b1f8d40a0a6c0c9cdc545b19b56a0d5d88f94bc11a97d970d4700d0
+FROM postgres:17.12-alpine3.24@sha256:df4939fd88f9ee26401fafed5288c170bd5898da6bf640aa904192aed8f18c1c
 
 ARG PGVECTOR_VERSION=v0.8.7
 ARG PG_TEXTSEARCH_VERSION=v1.5.1
