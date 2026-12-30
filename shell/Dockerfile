@@ -32,7 +32,7 @@ ARG STARSHIP_RELEASES=https://github.com/starship/starship/releases/download
 
 # curl rather than ADD, because ADD fails the build on one 5xx from GitHub's
 # release downloads (#1699). --fail keeps an error page off the binary's path.
-FROM debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc AS fetcher
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS fetcher
 RUN apt-get update \
     && apt-get install --no-install-recommends -y curl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
