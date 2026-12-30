@@ -7,6 +7,7 @@ import {
   readAll,
   TODO_ROW,
   tapTodoList,
+  today,
   vaultWith,
 } from "../../../../harness/app.ts";
 import { expect, test } from "../../../../harness/stack.ts";
@@ -14,7 +15,8 @@ import { expect, test } from "../../../../harness/stack.ts";
 // The rows of #811: what each row, the legend and the done fold draw, read off the screen.
 const NOTE = "02 Projects/Kasten/Plan.md";
 const row = (page: Page, words: string) => page.locator(TODO_ROW, { hasText: words });
-const shown = (date: string) => date.slice(5);
+// Matches todo-row.tsx: a date in this year drops the year, one in another year keeps it.
+const shown = (date: string) => (date.startsWith(today().slice(0, 4)) ? date.slice(5) : date);
 
 /** Writes `lines` to one note and cuts the list's answer to it, so no fixture todo shows. */
 async function rows(page: Page, vault: string, lines: string[]): Promise<void> {

@@ -77,7 +77,6 @@ When you add or change a page:
 - Update the `index.md` of the directory you touched. Pull requests are the
   record of what changed: `docs/log/` stopped on 2026-11-02 and takes no new
   entries.
-- Never add AI attribution, so no `generated:` or `verified:` frontmatter.
 
 Deployment is documentation like everything else: the runbook is
 [Deploy to the VPS](../docs/how-to/deploy-to-the-vps.md) and the reasoning is
@@ -131,8 +130,6 @@ Run the [verify skill](skills/verify/SKILL.md) before a commit that changes beha
   `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`,
   `chore`, `revert`. Append `!` for breaking changes. PR titles follow the same
   rule. Nothing enforces this automatically, so it is on you.
-- **Never add AI attribution** to commits, PRs, code or docs. No "Generated
-  with", no "Co-Authored-By: Claude".
 
 ## Structure
 
