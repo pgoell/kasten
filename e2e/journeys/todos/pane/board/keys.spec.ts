@@ -17,7 +17,7 @@ import { expect, test } from "../../../../harness/stack.ts";
 
 const PLAN = "02 Projects/FDE/plan.md";
 const DAILY = `01 Periodic/00 Daily/${today()}.md`;
-const DECK = `- [ ] write the deck 📅 ${plus(2)} ⏫ #internal`;
+const DECK = `- [ ] write the deck 📅 ${today()} ⏫ #internal`;
 const PLAN_LINES = `${DECK}\n  - [/] draw the chart\n  - [x] gather numbers ✅ ${plus(-1)}\n`;
 // One line a kind: the invoice is client work filed under FDE by its link, the tap names nothing.
 const DAILY_LINES = [
@@ -282,7 +282,7 @@ test("I6 P and a pick write the very line the vault holds, every mark on it kept
   await page.keyboard.press("P");
   await expect
     .poll(() => lineOf(stack.url, "write the deck"))
-    .toMatch(new RegExp(`^- \\[/\\] write the deck #internal ⏫ .*📅 ${plus(2)}`));
+    .toMatch(new RegExp(`^- \\[/\\] write the deck #internal ⏫ .*📅 ${today()}`));
   // The deck left Open, so the cursor sits on the tap below it.
   await expect(cursor(page)).toContainText("fix the tap");
   await press(page, ["p", "Enter"]);
@@ -333,8 +333,8 @@ test("A2 A5 #429 seven columns on one row, a todo done over a week ago left out,
   );
 
   const deck = page.locator(`[data-card="${PLAN}:1"]`);
-  for (const mark of ["⏫", plus(2).slice(5), "1/2"]) await expect(deck).toContainText(mark);
-  await expect(deck).not.toContainText(plus(2));
+  for (const mark of ["⏫", today().slice(5), "1/2"]) await expect(deck).toContainText(mark);
+  await expect(deck).not.toContainText(today());
   await expect(card(page, "ship it")).toContainText("⛔ fix the tap");
   await expect(card(page, "draw the chart")).toContainText("↳ write the deck");
 });
