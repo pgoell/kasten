@@ -28,8 +28,10 @@ during its run, so a second run here at the same time would lose its own.
 install --frozen-lockfile`, `uv sync --frozen`), builds `frontend/dist` (the
 journeys load the built page, so a stale build would prove old code), then runs
 the journeys. Its arguments go to `bunx playwright test` as they are, with paths
-under `e2e/journeys/`. It is ready when Playwright prints `Running N tests`; it
-is done at `verify: ... passed`.
+under `e2e/journeys/`, so that run keeps the Playwright project `compose`, which
+the `chromium` journeys depend on: its two `harness.spec.ts` journeys run first.
+The always-flows run and are counted with `--no-deps`, without them. It is ready
+when Playwright prints `Running N tests`; it is done at `verify: ... passed`.
 
 Use the hosted dev stack only for what the harness cannot show, such as a look
 at the page with the dev vault's notes. It runs as the containers
